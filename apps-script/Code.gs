@@ -628,7 +628,7 @@ const ACTIONS = {
       - the app: POST {action:'track', token, track:{…}} with the walk already worked out on the phone (it's much smaller).
       The id comes from the walk itself (start time, point count, first spot), so sending the same file twice saves it once. */
   track: function (p) {
-    let row;
+    let rows, base = '';
     if (p.gpx || p.gpx64 || p.gpxzip) {
       const text = gpxText(p);
       const raw = gpxPoints(text);
@@ -640,64 +640,77 @@ const ACTIONS = {
         if (p.format === 'text') return why;
         throw new Error(why);
       }
-      row = trackSummary(raw);
-      row.title = String(p.title || '').trim();
+      // a recording left running all day comes back as several walks
+      rows = trackSummaries(raw);
+      if (rows.length > 1) base = rows[0].id.slice(0, rows[0].id.lastIndexOf('_'));
+      rows.forEach(function (r) { r.title = String(p.title || '').trim(); });
     } else {
-      row = parsePatch(p.track);
-      if (!row || !row.polyline) throw new Error('No walk was sent');
+      const one = parsePatch(p.track);
+      if (!one || !one.polyline) throw new Error('No walk was sent');
+      rows = [one];
+      base = String(p.replaces || '');
     }
-    // which trip: the one asked for, else the one happening on the walk's own day (a day either side counts)
-    let trip = null, day = '', clock = function () { return ''; };
     const trips = readTable('Trips').filter(function (t) { return t.start; });
-    const asked = p.trip && String(p.trip).toLowerCase() !== 'auto' ? resolveTripParam(p.trip) : (row.trip_id || '');
-    const startAt = row.start ? new Date(row.start) : new Date();
-    trips.forEach(function (t) {
-      if (trip || (asked && t.id !== asked)) return;
-      const tz = t.timezone || 'UTC';
-      let d = Utilities.formatDate(startAt, tz, 'yyyy-MM-dd');
-      if (Utilities.formatDate(startAt, tz, 'HH:mm') < '04:00') d = shiftDay(d, -1);   // until 4am it's still last night
-      if (asked || (d >= shiftDay(t.start, -1) && d <= shiftDay(t.end || t.start, 1))) { trip = t; day = d; }
-    });
+    const asked = p.trip && String(p.trip).toLowerCase() !== 'auto' ? resolveTripParam(p.trip) : '';
     const dayWord = function (d) { return Utilities.formatDate(new Date(d + 'T12:00:00Z'), 'UTC', 'EEE d MMM'); };
-    if (!trip) {
-      const d = Utilities.formatDate(startAt, Session.getScriptTimeZone(), 'yyyy-MM-dd');
-      if (p.format === 'text') return 'That walk was on ' + dayWord(d) + ', and no trip covers that day, so it wasn\'t saved.';
-      throw new Error('No trip covers ' + d);
-    }
-    const tz = trip.timezone || 'UTC';
-    row.trip_id = trip.id;
-    if (!row.day || !p.track) row.day = day;
-    row.timezone = tz;
-    if (row.start) row.start_time = Utilities.formatDate(new Date(row.start), tz, 'HH:mm');
-    if (row.end) row.end_time = Utilities.formatDate(new Date(row.end), tz, 'HH:mm');
     const lenWords = function (m) { return (m / 1000).toFixed(1) + ' km (' + (m / 1609.344).toFixed(1) + ' mi)'; };
     const minWords = function (m) { m = Math.round(m); return m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min'; };
+    // which trip: the one asked for, else the one happening on the walk's own day (a day either side counts)
+    const place = function (row) {
+      const want = asked || row.trip_id || '';
+      const startAt = row.start ? new Date(row.start) : new Date();
+      let trip = null, day = '';
+      trips.forEach(function (t) {
+        if (trip || (want && t.id !== want)) return;
+        const tz = t.timezone || 'UTC';
+        let d = Utilities.formatDate(startAt, tz, 'yyyy-MM-dd');
+        if (Utilities.formatDate(startAt, tz, 'HH:mm') < '04:00') d = shiftDay(d, -1);   // until 4am it's still last night
+        if (want || (d >= shiftDay(t.start, -1) && d <= shiftDay(t.end || t.start, 1))) { trip = t; day = d; }
+      });
+      if (!trip) return { missing: Utilities.formatDate(startAt, Session.getScriptTimeZone(), 'yyyy-MM-dd') };
+      const tz = trip.timezone || 'UTC';
+      row.trip_id = trip.id;
+      if (!row.day || !p.track) row.day = day;
+      row.timezone = tz;
+      if (row.start) row.start_time = Utilities.formatDate(new Date(row.start), tz, 'HH:mm');
+      if (row.end) row.end_time = Utilities.formatDate(new Date(row.end), tz, 'HH:mm');
+      return { trip: trip };
+    };
+    const placed = rows.map(place);
+    const ok = rows.filter(function (r, k) { return placed[k].trip; });
+    if (!ok.length) {
+      if (p.format === 'text') return 'That walk was on ' + dayWord(placed[0].missing) + ', and no trip covers that day, so it wasn\'t saved.';
+      throw new Error('No trip covers ' + placed[0].missing);
+    }
     return withLock(function () {
-      const have = findRow('Tracks', row.id);
-      if (have) {
-        // the same walk again: read afresh (the reading improves now and then), keeping its name and note
-        const keepNames = { title: have.obj.title, note: have.obj.note, created: have.obj.created, updated: new Date().toISOString() };
-        const fresh = Object.assign({}, row, keepNames);
-        const same = ['distance_m', 'duration_min', 'start', 'end', 'polyline', 'stays'].every(function (k) { return String(have.obj[k] == null ? '' : have.obj[k]) === String(fresh[k] == null ? '' : fresh[k]); });
-        if (same) {
-          if (p.format === 'text') return 'Already saved that walk (' + dayWord(have.obj.day) + ').';
-          const o = have.obj; o._duplicate = true; return o;
+      // this file used to be one walk and is now split: the old single row goes
+      if (base && ok.every(function (r) { return r.id !== base; }) && findRow('Tracks', base)) deleteRow('Tracks', base);
+      const done = ok.map(function (row) {
+        const have = findRow('Tracks', row.id);
+        if (have) {
+          // the same walk again: read afresh (the reading improves now and then), keeping its name and note
+          const keepNames = { title: have.obj.title, note: have.obj.note, created: have.obj.created, updated: new Date().toISOString() };
+          const fresh = Object.assign({}, row, keepNames);
+          const same = ['distance_m', 'duration_min', 'start', 'end', 'polyline', 'stays'].every(function (k) { return String(have.obj[k] == null ? '' : have.obj[k]) === String(fresh[k] == null ? '' : fresh[k]); });
+          if (same) { const o = have.obj; o._duplicate = true; return { how: 'same', row: o }; }
+          return { how: 'updated', row: updateRow('Tracks', row.id, fresh) };
         }
-        const saved = updateRow('Tracks', row.id, fresh);
-        if (p.format === 'text') {
-          return 'Updated your walk on ' + dayWord(saved.day) + ': ' + lenWords(+saved.distance_m) + ', out for ' + minWords(+saved.duration_min) +
-            (saved.start_time ? ' from ' + quickClock(saved.start_time) : '') + '.';
-        }
-        return saved;
+        const now = new Date().toISOString();
+        row.created = row.created || now; row.updated = now;
+        appendObj('Tracks', row);
+        return { how: 'saved', row: row };
+      });
+      if (p.format !== 'text') return p.track ? done[0].row : done.map(function (x) { return x.row; });
+      const line = function (r) { return dayWord(r.day) + ': ' + lenWords(+r.distance_m) + ', out for ' + minWords(+r.duration_min) + (r.start_time ? ' from ' + quickClock(r.start_time) : ''); };
+      if (done.length === 1) {
+        const x = done[0];
+        if (x.how === 'same') return 'Already saved that walk (' + dayWord(x.row.day) + ').';
+        return (x.how === 'updated' ? 'Updated your walk on ' : 'Saved your walk on ') + line(x.row) + '.';
       }
-      const now = new Date().toISOString();
-      row.created = row.created || now; row.updated = now;
-      appendObj('Tracks', row);
-      if (p.format === 'text') {
-        return 'Saved your walk on ' + dayWord(row.day) + ': ' + lenWords(+row.distance_m) + ', out for ' + minWords(+row.duration_min) +
-          (row.start_time ? ' from ' + quickClock(row.start_time) : '') + ' (' + trip.name + ').';
-      }
-      return row;
+      const fresh = done.filter(function (x) { return x.how !== 'same'; }).length;
+      return (fresh ? 'That recording was ' + done.length + ' walks:\n' : 'Already saved those ' + done.length + ' walks:\n') +
+        done.map(function (x) { return '• ' + line(x.row); }).join('\n') +
+        (rows.length > ok.length ? '\n(' + (rows.length - ok.length) + ' more fell outside your trips.)' : '');
     });
   },
 
@@ -1603,16 +1616,40 @@ function gpxPoints(text) {
 /** A walk's numbers and its simplified path. GPS wobbles a few metres while you stand still, so points closer than
     6 m to the last one kept are skipped before measuring; moving time counts only walking-ish speeds with no long gap. */
 function distM(a, b) { return metersBetween(a.lat, a.lng, b.lat, b.lng); }
-function trackSummary(raw) {
+function trackSummaries(raw) {
   raw = dropGlitches(raw);
-  // the id comes from the file as recorded, so the same file always gets the same id (and a re-send updates it)
+  // the id comes from the file as recorded, so the same file always gets the same id (and a re-send updates it);
+  // a recording that splits into several walks gives each one this id plus its own start time
   const timed0 = raw.filter(function (q) { return q.t != null; }), first = raw[0];
-  const id = 'tk_' + [timed0.length ? timed0[0].t : 0, raw.length, Math.round(Math.abs(first.lat) * 1e4), Math.round(Math.abs(first.lng) * 1e4)].map(function (x) { return x.toString(36); }).join('');
-  // time spent staying put (indoors the GPS wanders 20–50 m for as long as you sit) becomes one spot,
-  // and staying put before you leave or after you're back isn't part of the walk
-  let pts = collapseStays(raw);
-  if (pts.length > 2 && pts[0].stay) pts = pts.slice(1);
-  if (pts.length > 2 && pts[pts.length - 1].stay) pts = pts.slice(0, -1);
+  const baseId = 'tk_' + [timed0.length ? timed0[0].t : 0, raw.length, Math.round(Math.abs(first.lat) * 1e4), Math.round(Math.abs(first.lng) * 1e4)].map(function (x) { return x.toString(36); }).join('');
+  const all = collapseStays(dropSpikes(raw));
+  // a recording left running splits where you stayed put for 45+ minutes, or the GPS went quiet for 30+ minutes
+  const SPLIT_STAY = 45 * 60000, SPLIT_GAP = 30 * 60000;
+  const parts = [];
+  let cur = [];
+  for (let k = 0; k < all.length; k++) {
+    const q = all[k], nx = all[k + 1];
+    if (q.stay && nx && nx.stay && q.lat === nx.lat && q.lng === nx.lng && q.t != null && nx.t != null && nx.t - q.t >= SPLIT_STAY) {
+      cur.push(q); parts.push(cur); cur = [nx]; k++; continue;
+    }
+    cur.push(q);
+    if (nx && q.t != null && nx.t != null && nx.t - q.t >= SPLIT_GAP) { parts.push(cur); cur = []; }
+  }
+  if (cur.length) parts.push(cur);
+  // pieces that are only the house (under 150 m of walking) aren't walks
+  let rows = parts.map(walkSummary).filter(function (r) { return r && +r.distance_m >= 150; });
+  if (!rows.length) rows = [walkSummary(all)].filter(Boolean);
+  if (rows.length === 1) rows[0].id = baseId;
+  else rows.forEach(function (r, k) { r.id = baseId + '_' + (r.start ? Math.round(Date.parse(r.start) / 1000).toString(36) : String(k)); });
+  return rows;
+}
+
+/** One walk's numbers and simplified path, from points already cleaned (spikes gone, stays collapsed). */
+function walkSummary(pts) {
+  if (!pts || pts.length < 2) return null;
+  // staying put before you leave or after you're back isn't part of the walk
+  while (pts.length > 2 && pts[0].stay && pts[1].stay && pts[0].lat === pts[1].lat && pts[0].lng === pts[1].lng) pts = pts.slice(1);
+  while (pts.length > 2 && pts[pts.length - 1].stay && pts[pts.length - 2].stay && pts[pts.length - 1].lat === pts[pts.length - 2].lat) pts = pts.slice(0, -1);
   const timed = pts.filter(function (q) { return q.t != null; });
   const kept = [];
   pts.forEach(function (q) { const last = kept[kept.length - 1]; if (!last || distM(last, q) >= 6) kept.push(q); });
@@ -1648,12 +1685,39 @@ function trackSummary(raw) {
     }
   }
   return {
-    id: id,
     start: t0 != null ? new Date(t0).toISOString() : '', end: t1 != null ? new Date(t1).toISOString() : '',
     distance_m: String(Math.round(dist)), duration_min: t0 != null ? String(Math.round((t1 - t0) / 60000)) : '',
     moving_min: t0 != null ? String(Math.round(moving / 60)) : '', climb_m: String(Math.round(climb)),
     points: String(path.length), polyline: encodePolyline(path), stays: JSON.stringify(stays),
   };
+}
+
+/** A rough fix (wifi or cell towers, phone asleep indoors) throws a point or a few hundreds of metres off, then snaps back.
+    Up to 6 points that are all 150+ m from where the track was just before and just after, when those two are within 60 m
+    of each other and it all happens within 10 minutes, are dropped. A real walk out and back that far takes many more points. */
+function dropSpikes(raw) {
+  let pts = raw.slice();
+  for (let pass = 0; pass < 3; pass++) {
+    const out = [];
+    let i = 0, changed = false;
+    while (i < pts.length) {
+      const a = pts[i];
+      out.push(a);
+      let jumped = 0;
+      for (let k = 2; k <= 7 && i + k < pts.length; k++) {
+        const c = pts[i + k];
+        if (a.t != null && c.t != null && c.t - a.t > 10 * 60000) break;
+        if (distM(a, c) > 60) continue;
+        let away = true;
+        for (let j = i + 1; j < i + k; j++) if (distM(a, pts[j]) < 150 || distM(c, pts[j]) < 150) { away = false; break; }
+        if (away) { jumped = k; break; }
+      }
+      if (jumped) { i += jumped; changed = true; } else i++;
+    }
+    pts = out;
+    if (!changed) break;
+  }
+  return pts.length >= 2 ? pts : raw;
 }
 
 /** Staying put: a run of points that stays within 50 m of its own middle for 4 minutes or more (40 points with no times)
@@ -1671,7 +1735,11 @@ function collapseStays(pts) {
     const a = pts[i], b = pts[j];
     const long = a.t != null && b.t != null ? b.t - a.t >= MIN_MS : j - i + 1 >= MIN_N;
     if (j > i && long) {
-      out.push({ lat: la, lng: ln, t: a.t, ele: null, stay: true }, { lat: la, lng: ln, t: b.t, ele: null, stay: true });
+      // straight after another pause at the same spot (the GPS shifted a little): one longer pause, not two
+      const last = out[out.length - 1], prev = out[out.length - 2];
+      if (last && prev && last.stay && prev.stay && prev.lat === last.lat && prev.lng === last.lng && distM(last, { lat: la, lng: ln }) < R &&
+          (a.t == null || last.t == null || a.t - last.t < 2 * 60000)) last.t = b.t;
+      else out.push({ lat: la, lng: ln, t: a.t, ele: null, stay: true }, { lat: la, lng: ln, t: b.t, ele: null, stay: true });
       i = j + 1;
     } else { out.push(pts[i]); i++; }
   }

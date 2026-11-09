@@ -157,6 +157,7 @@ For the walks you want drawn as the real path. Record the walk in **Open GPX Tra
 
 Good to know:
 - Sending the same file twice saves it once.
+- Left it recording all day? Share it anyway: the hub splits it into separate walks wherever you stayed put for 45+ minutes, and drops the stray GPS jumps you get indoors. Saving after each walk still gives the cleanest result.
 - If something's off, the notification says what arrived (how many characters, and how it starts), which shows whether the shortcut sent the walk or just its name.
 - No signal? Save the file in Open GPX Tracker and share it later. It still lands on the day you walked.
 - No shortcut? In the app's **Log**, under the day's stops, **Add a recorded walk (.gpx)** picks the file from the Files app (in Open GPX Tracker, Share → **Save to Files** first). That way works offline too.
