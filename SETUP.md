@@ -139,6 +139,15 @@ Then long-press the shortcut → **Duplicate** twice and change two things in ea
 
 To put them within reach: **ⓘ → Add to Home Screen** for each, or add a **Shortcuts widget** to your Home Screen or Lock Screen and pick the three. One can also go on the **Action Button** or **Back Tap**, and Siri runs each by name ("Hey Siri, on my way").
 
+**Tonight's line (optional).** One line about the day, without opening the app:
+
+1. New shortcut, **Tonight's line**. Add **Ask for Input** (Text), prompt *One line about today?*
+2. Add **Get Contents of URL** as above (POST, JSON), Text fields: `action` = `quick`, `token` = your passphrase, `format` = `text`, `what` = `night`, `text` = **Provided Input**.
+3. Add **Show Notification** with **Contents of URL**.
+4. To be asked every evening: **Automation** tab → **+** → **Time of Day** (say 9:30pm, Daily, **Run Immediately**) → **Tonight's line**.
+
+A second line the same night is added under the first. Photos and sounds go on from the app's Log.
+
 Like the app: they log to whichever trip is happening today, until 4am counts as last night, and a repeat tap is ignored. They need signal.
 
 ## 7c. Recorded walks: "Send to Travel Hub" (Open GPX Tracker → Share)
@@ -157,6 +166,7 @@ For the walks you want drawn as the real path. Record the walk in **Open GPX Tra
 
 Good to know:
 - Sending the same file twice saves it once.
+- Trains, buses and cars in a recording are cut out and saved as rides, so they never count as walking.
 - Left it recording all day? Share it anyway: the hub splits it into separate walks wherever you stayed put for 45+ minutes, and drops the stray GPS jumps you get indoors. Saving after each walk still gives the cleanest result.
 - If something's off, the notification says what arrived (how many characters, and how it starts), which shows whether the shortcut sent the walk or just its name.
 - No signal? Save the file in Open GPX Tracker and share it later. It still lands on the day you walked.

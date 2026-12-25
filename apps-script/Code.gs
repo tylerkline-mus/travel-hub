@@ -42,6 +42,7 @@ const SHEETS = {
   // start/end are ISO times; start_time/end_time the clock in the trip's timezone; moving_min leaves out the standing still.
   Tracks: ['id', 'trip_id', 'day', 'title', 'start', 'end', 'start_time', 'end_time', 'timezone',
            'distance_m', 'duration_min', 'moving_min', 'climb_m', 'points', 'polyline', 'note', 'created', 'updated',
+           'kind',     // '' = a walk, 'ride' = a train, bus or car cut out of a recording
            'stays'],   // pauses along the walk (4+ min within 50 m): JSON [[lat, lng, from, to], …], times in epoch seconds
 };
 
@@ -181,14 +182,57 @@ function currentOrNextTripId() {
   return next ? next.id : '';
 }
 
+/* What time is it where you are? On travel days the trip's timezone isn't yours yet (leaving Louisville for Tokyo), so the
+   shortcuts go by the phone's: the app reports it each time it opens. */
+function rememberPhoneTz(tz) {
+  if (!tz) return;
+  try {
+    Utilities.formatDate(new Date(), String(tz), 'HH:mm');
+    PropertiesService.getScriptProperties().setProperty('PHONE_TZ', tz + '|' + Date.now());
+  } catch (e) {}
+}
+function phoneTz(maxHours) {
+  const v = String(PropertiesService.getScriptProperties().getProperty('PHONE_TZ') || '').split('|');
+  return v[0] && (!maxHours || Date.now() - (+v[1] || 0) < maxHours * 3600000) ? v[0] : '';
+}
+function tzOffsetHours(tz) {
+  const z = Utilities.formatDate(new Date(), tz, 'Z');   // +0900
+  return (z.charAt(0) === '-' ? -1 : 1) * (+z.slice(1, 3) + +z.slice(3, 5) / 60);
+}
+/** Which timezone a shortcut's tap belongs to. With a location: the trip's, unless that spot is hours of longitude away from it
+    (then the phone's or the script's own, whichever fits). Without one: the last thing logged or the phone, if recent, else the trip's. */
+function tapTz(trip, lng, logs) {
+  const tz = trip.timezone || 'UTC';
+  if (lng != null && lng !== '') {
+    const fits = function (z) { const d = Math.abs(((tzOffsetHours(z) - lng / 15) % 24 + 36) % 24 - 12); return d <= 4; };
+    if (fits(tz)) return tz;
+    const home = [phoneTz(), Session.getScriptTimeZone()].filter(function (z) { return z && fits(z); })[0];
+    return home || tz;
+  }
+  const recent = (logs || []).filter(function (l) { return l.trip_id === trip.id && l.timezone && Date.now() - new Date(l.logged_at).getTime() < 6 * 3600000; })
+    .sort(function (a, b) { return String(a.logged_at).localeCompare(String(b.logged_at)); }).slice(-1)[0];
+  const seen = String(PropertiesService.getScriptProperties().getProperty('PHONE_TZ') || '').split('|');
+  if (recent && !(seen[0] && +seen[1] > new Date(recent.logged_at).getTime())) return recent.timezone;
+  return phoneTz(6) || tz;
+}
+/** Now, on that clock: until 4am it's still last night, like the app. */
+function logClock(tz, now) {
+  const time = Utilities.formatDate(now, tz, 'HH:mm'), d = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+  return { time: time, day: time < '04:00' ? shiftDay(d, -1) : d };
+}
+/** A day's own rows that aren't stops: the totals and the night's line. */
+function notAStop(l) { return l.category === 'Totals' || l.category === 'Nightly'; }
+
 function json(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 
 const ACTIONS = {
   /** Everything the app needs on load. */
-  bootstrap: function () {
+  bootstrap: function (p) {
+    rememberPhoneTz(p && p.tz);
     return {
+      rides: true,   // this script knows rides from walks (the app keeps rides back until it does)
       trips: readTable('Trips'),
       items: readTable('Items'),
       plan: readTable('Plan'),
@@ -479,16 +523,16 @@ const ACTIONS = {
       throw new Error('Couldn’t find where that link points (' + why + ')');
     }
     // the trip happening today (a day either side counts, for travel days)
-    let trip = null, day = '';
+    let trip = null, day = '', tz = 'UTC', time = '';
+    const at = new Date();
     readTable('Trips').forEach(function (t) {
       if (trip || !t.start) return;
       if (p.trip && t.id !== p.trip) return;
-      const today = Utilities.formatDate(new Date(), t.timezone || 'UTC', 'yyyy-MM-dd');
-      if (today >= shiftDay(t.start, -1) && today <= shiftDay(t.end || t.start, 1)) { trip = t; day = today; }
+      const z = tapTz(t, lng), c = logClock(z, at);
+      if (c.day >= shiftDay(t.start, -1) && c.day <= shiftDay(t.end || t.start, 1)) { trip = t; day = c.day; tz = z; time = c.time; }
     });
     if (!trip) return 'No trip is happening today, so nothing was logged.';
-    const tz = trip.timezone || 'UTC';
-    const nowIso = new Date().toISOString(), time = Utilities.formatDate(new Date(), tz, 'HH:mm');
+    const nowIso = at.toISOString();
 
     // standing at (or sharing) something already saved to the trip?
     let item = null, best = shared ? 40 : 60;
@@ -530,7 +574,8 @@ const ACTIONS = {
     // a second tap at the same spot within half an hour doesn't log twice. Checked and written under one lock,
     // so taps that arrive together (a double or triple tap) can't each slip past the check.
     return withLock(function () {
-    const today = readTable('Log').filter(function (l) { return l.trip_id === trip.id && l.day === day && !l.parent_id; });
+    const today = readTable('Log').filter(function (l) { return l.trip_id === trip.id && l.day === day && !l.parent_id && !notAStop(l); });
+    const seqNext = today.reduce(function (m, l) { return l.seq === '' || isNaN(+l.seq) ? m : Math.max(m, +l.seq); }, -1) + 1;
     const last = today.sort(function (a, b) { return (+a.seq || 0) - (+b.seq || 0); }).slice(-1)[0];
     if (last && (Date.now() - new Date(last.logged_at).getTime()) < 30 * 60000 &&
         ((item && last.item_id === item.id) || (place && last.place_id === place.place_id) ||
@@ -543,7 +588,7 @@ const ACTIONS = {
     }
 
     const log = ACTIONS.addLog({
-      trip: trip.id, day: day, seq: today.length, time: time, timezone: tz, logged_at: nowIso, note: p.note || '',
+      trip: trip.id, day: day, seq: seqNext, time: time, timezone: tz, logged_at: nowIso, note: p.note || '',
       item_id: item ? item.id : undefined,
       place_id: place ? place.place_id : undefined, title: place ? place.title : (item ? undefined : title),
       lat: place ? place.lat : lat, lng: place ? place.lng : lng,
@@ -556,31 +601,30 @@ const ACTIONS = {
   },
 
   /** The one-tap shortcuts (On my way, Wandering, Back at the hotel), the same as the app's bottom bar.
-      POST {action:'quick', token, format:'text', what:'onway'|'wander'|'home'}. Logs to the trip happening today;
+      POST {action:'quick', token, format:'text', what:'onway'|'wander'|'home'|'night'[, text]}. night = one line about the day (text). Logs to the trip happening today;
       until 4am counts as last night, like the app. Returns a sentence for the shortcut's notification. */
   quick: function (p) {
     const what = String(p.what || '').toLowerCase().replace(/[^a-z]/g, '');
     const kind = /^(onway|onmyway|leaving|leave)$/.test(what) ? 'onway' : /^(wander|wandering)$/.test(what) ? 'wander'
-      : /^(home|hotel|back|backathotel|stay)$/.test(what) ? 'home' : '';
-    if (!kind) throw new Error('Unknown shortcut: ' + (p.what || 'nothing') + ' (use onway, wander or home)');
+      : /^(home|hotel|back|backathotel|stay)$/.test(what) ? 'home' : /^(night|nightly|line|tonight)$/.test(what) ? 'night' : '';
+    if (!kind) throw new Error('Unknown shortcut: ' + (p.what || 'nothing') + ' (use onway, wander, home or night)');
     const now = new Date();
     // the trip happening today (a day either side counts, for travel days)
-    let trip = null, day = '', time = '';
+    let trip = null, day = '', time = '', tz = 'UTC';
+    const recentLogs = readTable('Log').slice(-40);
     readTable('Trips').forEach(function (t) {
       if (trip || !t.start) return;
       if (p.trip && t.id !== p.trip) return;
-      const tz = t.timezone || 'UTC', hm = Utilities.formatDate(now, tz, 'HH:mm');
-      let d = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
-      if (hm < '04:00') d = shiftDay(d, -1);   // until 4am it's still last night
-      if (d >= shiftDay(t.start, -1) && d <= shiftDay(t.end || t.start, 1)) { trip = t; day = d; time = hm; }
+      const z = tapTz(t, null, recentLogs), c = logClock(z, now);
+      if (c.day >= shiftDay(t.start, -1) && c.day <= shiftDay(t.end || t.start, 1)) { trip = t; day = c.day; time = c.time; tz = z; }
     });
     if (!trip) return 'No trip is happening today, so nothing was logged.';
-    const tz = trip.timezone || 'UTC', clock = quickClock(time);
+    const clock = quickClock(time);
 
     return withLock(function () {
       const seqOf = function (l) { return l.seq === '' || l.seq == null ? 9999 : +l.seq; };
       const isMarker = function (l) { return (l.category === 'Wandering' || l.category === 'Leaving') && (l.lat === '' || l.lat == null); };
-      const logs = readTable('Log').filter(function (l) { return l.trip_id === trip.id && l.day === day && l.category !== 'Totals'; });
+      const logs = readTable('Log').filter(function (l) { return l.trip_id === trip.id && l.day === day && !notAStop(l); });
       const tops = logs.filter(function (l) { return !l.parent_id; }).sort(function (a, b) { return seqOf(a) - seqOf(b); });
       const last = tops[tops.length - 1];
       const recent = function (cat) {
@@ -590,6 +634,18 @@ const ACTIONS = {
       const seq = tops.length ? Math.max.apply(null, seqs.concat([-1])) + 1 : 0;
       const base = { trip: trip.id, day: day, seq: seq, time: time, timezone: tz, logged_at: now.toISOString() };
 
+      if (kind === 'night') {
+        const text = String(p.text || '').trim();
+        if (!text) return 'Nothing was written, so nothing was saved.';
+        const mine = readTable('Log').filter(function (l) { return l.trip_id === trip.id && l.day === day && l.category === 'Nightly'; })[0];
+        if (mine) {
+          if (String(mine.note).split('\n').indexOf(text) >= 0) return 'Already saved that line.';
+          updateRow('Log', mine.id, { note: mine.note ? mine.note + '\n' + text : text, updated: now.toISOString() });
+          return 'Added to tonight’s line.';
+        }
+        ACTIONS.addLog({ trip: trip.id, day: day, seq: '', title: 'Tonight', category: 'Nightly', note: text, timezone: tz, logged_at: now.toISOString() });
+        return 'Saved tonight’s line.';
+      }
       if (kind === 'onway') {
         if (last && last.category === 'Leaving' && isMarker(last)) return 'Already on your way since ' + quickClock(last.time) + '.';
         if (recent('Leaving')) return 'Already got that.';
@@ -642,7 +698,7 @@ const ACTIONS = {
       }
       // a recording left running all day comes back as several walks
       rows = trackSummaries(raw);
-      if (rows.length > 1) base = rows[0].id.slice(0, rows[0].id.lastIndexOf('_'));
+      base = rows[0].id.split('_').slice(0, 2).join('_');
       rows.forEach(function (r) { r.title = String(p.title || '').trim(); });
     } else {
       const one = parsePatch(p.track);
@@ -683,15 +739,20 @@ const ACTIONS = {
       throw new Error('No trip covers ' + placed[0].missing);
     }
     return withLock(function () {
-      // this file used to be one walk and is now split: the old single row goes
-      if (base && ok.every(function (r) { return r.id !== base; }) && findRow('Tracks', base)) deleteRow('Tracks', base);
+      if (headersOf(sheet('Tracks')).indexOf('kind') < 0) setup();   // old Sheet: add the new column
+      // the same recording read before but split differently: pieces that no longer exist go
+      if (base) {
+        const now2 = ok.map(function (r) { return r.id; }).concat(Array.isArray(p.keep) ? p.keep : []);
+        readTable('Tracks').filter(function (k) { return (k.id === base || k.id.indexOf(base + '_') === 0) && now2.indexOf(k.id) < 0; })
+          .forEach(function (k) { deleteRow('Tracks', k.id); });
+      }
       const done = ok.map(function (row) {
         const have = findRow('Tracks', row.id);
         if (have) {
           // the same walk again: read afresh (the reading improves now and then), keeping its name and note
           const keepNames = { title: have.obj.title, note: have.obj.note, created: have.obj.created, updated: new Date().toISOString() };
           const fresh = Object.assign({}, row, keepNames);
-          const same = ['distance_m', 'duration_min', 'start', 'end', 'polyline', 'stays'].every(function (k) { return String(have.obj[k] == null ? '' : have.obj[k]) === String(fresh[k] == null ? '' : fresh[k]); });
+          const same = ['distance_m', 'duration_min', 'start', 'end', 'polyline', 'stays', 'kind'].every(function (k) { return String(have.obj[k] == null ? '' : have.obj[k]) === String(fresh[k] == null ? '' : fresh[k]); });
           if (same) { const o = have.obj; o._duplicate = true; return { how: 'same', row: o }; }
           return { how: 'updated', row: updateRow('Tracks', row.id, fresh) };
         }
@@ -701,14 +762,18 @@ const ACTIONS = {
         return { how: 'saved', row: row };
       });
       if (p.format !== 'text') return p.track ? done[0].row : done.map(function (x) { return x.row; });
-      const line = function (r) { return dayWord(r.day) + ': ' + lenWords(+r.distance_m) + ', out for ' + minWords(+r.duration_min) + (r.start_time ? ' from ' + quickClock(r.start_time) : ''); };
+      const count = function (list) {
+        const n = list.filter(function (x) { return x.row.kind === 'ride'; }).length, w = list.length - n;
+        return [w ? w + (w === 1 ? ' walk' : ' walks') : '', n ? n + (n === 1 ? ' ride' : ' rides') : ''].filter(String).join(' and ');
+      };
+      const line = function (r) { return (done.length > 1 && r.kind === 'ride' ? 'Ride, ' : '') + dayWord(r.day) + ': ' + lenWords(+r.distance_m) + (r.kind === 'ride' ? ', took ' : ', out for ') + minWords(+r.duration_min) + (r.start_time ? ' from ' + quickClock(r.start_time) : ''); };
       if (done.length === 1) {
         const x = done[0];
         if (x.how === 'same') return 'Already saved that walk (' + dayWord(x.row.day) + ').';
         return (x.how === 'updated' ? 'Updated your walk on ' : 'Saved your walk on ') + line(x.row) + '.';
       }
       const fresh = done.filter(function (x) { return x.how !== 'same'; }).length;
-      return (fresh ? 'That recording was ' + done.length + ' walks:\n' : 'Already saved those ' + done.length + ' walks:\n') +
+      return (fresh ? 'That recording was ' + count(done) + ':\n' : 'Already saved those ' + count(done) + ':\n') +
         done.map(function (x) { return '• ' + line(x.row); }).join('\n') +
         (rows.length > ok.length ? '\n(' + (rows.length - ok.length) + ' more fell outside your trips.)' : '');
     });
@@ -717,7 +782,7 @@ const ACTIONS = {
   updateTrack: function (p) {
     const patch = parsePatch(p.patch);
     const keep = {};
-    ['title', 'note', 'day'].forEach(function (k) { if (k in patch) keep[k] = patch[k]; });
+    ['title', 'note', 'day', 'kind'].forEach(function (k) { if (k in patch) keep[k] = patch[k]; });
     keep.updated = new Date().toISOString();
     return withLock(function () { return updateRow('Tracks', p.id, keep); });
   },
@@ -1633,19 +1698,71 @@ function trackSummaries(raw) {
       cur.push(q); parts.push(cur); cur = [nx]; k++; continue;
     }
     cur.push(q);
-    if (nx && q.t != null && nx.t != null && nx.t - q.t >= SPLIT_GAP) { parts.push(cur); cur = []; }
+    if (nx && q.t != null && nx.t != null && nx.t - q.t >= SPLIT_GAP && !longRide(q, nx)) { parts.push(cur); cur = []; }
   }
   if (cur.length) parts.push(cur);
-  // pieces that are only the house (under 150 m of walking) aren't walks
-  let rows = parts.map(walkSummary).filter(function (r) { return r && +r.distance_m >= 150; });
+  // trains, buses and cars are cut out as rides of their own; pieces under 150 m (only the house) aren't walks
+  let rows = [];
+  parts.forEach(function (part) {
+    cutRides(part).forEach(function (x) {
+      const r = walkSummary(x.pts, x.ride);
+      if (r && +r.distance_m >= 150) rows.push(r);
+    });
+  });
   if (!rows.length) rows = [walkSummary(all)].filter(Boolean);
   if (rows.length === 1) rows[0].id = baseId;
   else rows.forEach(function (r, k) { r.id = baseId + '_' + (r.start ? Math.round(Date.parse(r.start) / 1000).toString(36) : String(k)); });
   return rows;
 }
 
-/** One walk's numbers and simplified path, from points already cleaned (spikes gone, stays collapsed). */
-function walkSummary(pts) {
+/** The GPS went quiet for a while (a tunnel, the phone asleep) but you came out far away at a train's or bus's pace: still riding. */
+function longRide(a, b) {
+  const s = (b.t - a.t) / 1000, v = s > 0 ? distM(a, b) / s : 0;
+  return s < 3 * 3600 && v >= 4.5 && v <= 100;
+}
+
+/** Trains, buses and cars in a recording aren't walking. Finds the stretches that go faster than anyone walks (averaged over
+    about 40 seconds, so one jumpy point doesn't count) and cuts there: [{pts, ride}], in order, each starting where the last ended.
+    A stop shorter than 5 minutes (a red light, a station) stays part of the ride. */
+function cutRides(pts) {
+  const FAST = 4.5, TOP = 6, SPAN = 40000, REST = 5 * 60000, n = pts.length;
+  const v = [];
+  for (let k = 0; k + 1 < n; k++) {
+    const a = pts[k], b = pts[k + 1];
+    if (a.t == null || b.t == null || b.t <= a.t || (a.stay && b.stay && a.lat === b.lat && a.lng === b.lng)) { v.push(0); continue; }
+    let i = k, j = k + 1;
+    while (pts[j].t - pts[i].t < SPAN) {
+      const back = i > 0 && !pts[i].stay && pts[i - 1].t != null && pts[i].t - pts[i - 1].t < 60000;
+      const on = j + 1 < n && !pts[j].stay && pts[j + 1].t != null && pts[j + 1].t - pts[j].t < 60000;
+      if (!back && !on) break;
+      if (back) i--;
+      if (on) j++;
+    }
+    const s = (pts[j].t - pts[i].t) / 1000;
+    v.push(s >= 10 ? distM(pts[i], pts[j]) / s : 0);
+  }
+  const runs = [];
+  for (let k = 0; k < v.length; k++) {
+    if (v[k] < FAST) continue;
+    const last = runs[runs.length - 1];
+    if (last && pts[k].t - pts[last.b].t < REST) last.b = k + 1;
+    else runs.push({ a: k, b: k + 1 });
+  }
+  const out = []; let from = 0;
+  runs.forEach(function (r) {
+    let m = 0, top = 0;
+    for (let k = r.a; k < r.b; k++) { m += distM(pts[k], pts[k + 1]); top = Math.max(top, v[k]); }
+    if (top < TOP || m < 600 || pts[r.b].t - pts[r.a].t < 90000) return;   // a jog, or the GPS settling
+    if (r.a > from) out.push({ pts: pts.slice(from, r.a + 1), ride: false });
+    out.push({ pts: pts.slice(r.a, r.b + 1), ride: true });
+    from = r.b;
+  });
+  if (from < n - 1) out.push({ pts: pts.slice(from), ride: false });
+  return out;
+}
+
+/** One walk's (or ride's) numbers and simplified path, from points already cleaned (spikes gone, stays collapsed). */
+function walkSummary(pts, ride) {
   if (!pts || pts.length < 2) return null;
   // staying put before you leave or after you're back isn't part of the walk
   while (pts.length > 2 && pts[0].stay && pts[1].stay && pts[0].lat === pts[1].lat && pts[0].lng === pts[1].lng) pts = pts.slice(1);
@@ -1659,7 +1776,7 @@ function walkSummary(pts) {
   for (let k = 1; k < kept.length; k++) {
     const a = kept[k - 1], b = kept[k], d = distM(a, b);
     dist += d;
-    if (a.t != null && b.t != null) { const dt = (b.t - a.t) / 1000; if (dt > 0 && dt <= 300 && d / dt >= 0.3 && d / dt <= 7) moving += dt; }
+    if (a.t != null && b.t != null) { const dt = (b.t - a.t) / 1000; if (dt > 0 && d / dt >= 0.3 && (ride || (dt <= 300 && d / dt <= 7))) moving += dt; }
   }
   // climb: rises of 5 m or more while moving (phone GPS height wobbles a lot; smaller rises are mostly that)
   // (heights are averaged over about 20 points first, so the wobble cancels out and real hills remain)
@@ -1687,8 +1804,9 @@ function walkSummary(pts) {
   return {
     start: t0 != null ? new Date(t0).toISOString() : '', end: t1 != null ? new Date(t1).toISOString() : '',
     distance_m: String(Math.round(dist)), duration_min: t0 != null ? String(Math.round((t1 - t0) / 60000)) : '',
-    moving_min: t0 != null ? String(Math.round(moving / 60)) : '', climb_m: String(Math.round(climb)),
+    moving_min: t0 != null ? String(Math.round(moving / 60)) : '', climb_m: ride ? '0' : String(Math.round(climb)),
     points: String(path.length), polyline: encodePolyline(path), stays: JSON.stringify(stays),
+    kind: ride ? 'ride' : '',
   };
 }
 

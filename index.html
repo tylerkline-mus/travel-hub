@@ -184,6 +184,8 @@ main { padding: 6px 16px 24px; max-width: 720px; margin: 0 auto; }
 .walk-row { display: flex; align-items: center; gap: 12px; margin: 8px 0 4px; padding: 8px 14px 8px 8px; border: 1px solid var(--line); border-radius: 12px;
   background: var(--card); cursor: pointer; }
 .walk-row.pending { opacity: .6; }
+.walk-row.ride .walk-svg { color: var(--fixed); background: color-mix(in srgb, var(--fixed) 8%, transparent); }
+.walk-row.ride .walk-svg path { stroke-dasharray: 4 3; }
 .walk-row .walk-svg { flex: none; color: var(--found); background: color-mix(in srgb, var(--found) 8%, transparent); border-radius: 8px; }
 .walk-row .body { display: flex; flex-direction: column; min-width: 0; }
 .walk-row .title { font-weight: 600; font-size: 15px; }
@@ -332,6 +334,11 @@ nav.tabs.live > button { padding-top: 2px; padding-bottom: 2px; }
 .pick { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); background: var(--card); border-radius: 10px; margin-bottom: 6px; cursor: pointer; }
 .pick.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
 .pick .body { flex: 1; min-width: 0; }
+.night-line { display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; margin: 4px 0 14px; padding: 12px 14px; border: 0; border-left: 3px solid var(--found);
+  background: color-mix(in srgb, var(--found) 7%, transparent); border-radius: 0 12px 12px 0; text-align: left; color: var(--ink); font: inherit; cursor: pointer; }
+.night-line .t { flex: 1; min-width: 0; font-family: var(--serif); font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; }
+.night-line .sub { display: block; font-family: var(--sans, inherit); font-size: 13px; color: var(--muted); margin-top: 2px; }
+.night-line.pending { opacity: .7; }
 .wrap-card { margin: 4px 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
 .wrap-h { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--serif); font-weight: 600; font-size: 17px; margin-bottom: 4px; }
 .wrap-h .linkbtn { font-family: inherit; font-weight: 400; font-size: 13px; }
@@ -585,15 +592,16 @@ function tzNow(tz) {
 /** Logging's "now": until 4am it's still last night (Tyler, Oct 2026: a tap after midnight landed on the next day).
  *  The time stays the real clock time ("00:20"); NIGHT_END makes it sort after 23:59 on that day. */
 const NIGHT_END = '04:00';
-function logNow(tz) {
-  const n = tzNow(tz);
+const phoneTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } };
+function logNow() {
+  const n = tzNow();   // the phone's own clock: on a travel day you aren't in the trip's timezone yet (Dec 2026)
   return n.time < NIGHT_END ? { day: addDays(n.day, -1), time: n.time } : n;
 }
 /** A day's time in minutes, with 00:00–03:59 counted as after midnight of that day (so it sorts last). */
 const minsOf = t => { const [h, m] = String(t).split(':').map(Number); const v = h * 60 + (m || 0); return v < 240 ? v + 1440 : v; };
 const timeCmp = (a, b) => minsOf(a) - minsOf(b);
 function tripStatus(t) {
-  const now = parseDate(tzNow(t.timezone).day), s = parseDate(t.start), e = parseDate(t.end);
+  const now = parseDate(tzNow().day), s = parseDate(t.start), e = parseDate(t.end);
   if (!s) return { label: 'Dreaming', cls: '' };
   const day = 86400000;
   if (now < s) { const n = Math.round((s - now) / day); return { label: n === 1 ? 'Tomorrow' : `In ${n} days`, cls: '' }; }
@@ -778,7 +786,7 @@ const STAY_SWITCH = '14:00';
 function stayForDay(tripId, d, time) {
   const night = stayForNight(tripId, d), morning = stayForNight(tripId, addDays(d, -1));
   if (!night || !morning || night === morning) return night || morning || null;
-  if (time == null) { const tr = tripById(tripId), now = logNow(tr && tr.timezone); if (now.day === d) time = now.time; }
+  if (time == null) { const now = logNow(); if (now.day === d) time = now.time; }
   return time && timeCmp(time, STAY_SWITCH) < 0 ? morning : night;
 }
 /** The stay a logged spot is really at: the same Google place as last night's or tonight's stay, or (for a pin
@@ -849,7 +857,13 @@ function daylightRow(t, d) {
 function plannedStops(tripId, d) {
   return topItemsFor(tripId).filter(i => i.kind !== 'fixed' && i.day === d).sort((a, b) => seqOf(a) - seqOf(b) || a.title.localeCompare(b.title));
 }
-function logsFor(tripId, d) { return db.log.filter(l => l.trip_id === tripId && l.day === d && !isTotals(l)); }
+function logsFor(tripId, d) { return db.log.filter(l => l.trip_id === tripId && l.day === d && !isTotals(l) && !isNight(l)); }
+/* The night's line (Dec 2026): one line, photo or sound about the day, no stop needed. In Iceland the residency weeks went
+   almost unlogged because a day without places had nothing to log. One Log row per day (category Nightly, no place), the line in
+   note, photos and sounds kept with it like any stop's. Never a stop: logsFor skips it. */
+const NIGHT_CAT = 'Nightly';
+const isNight = l => l && l.category === NIGHT_CAT;
+const nightRow = (tripId, d) => db.log.find(l => l.trip_id === tripId && l.day === d && isNight(l)) || null;
 /* Day totals: how far you walked and rode that day, typed in from the phone's Health app or Google Maps Timeline.
    One Log row per day (title "Day totals", category Totals, no place), the numbers as JSON in note. Never a stop. */
 const TOTALS_CAT = 'Totals';
@@ -897,19 +911,71 @@ function trackSummaries(raw) {
       cur.push(q); parts.push(cur); cur = [nx]; k++; continue;
     }
     cur.push(q);
-    if (nx && q.t != null && nx.t != null && nx.t - q.t >= SPLIT_GAP) { parts.push(cur); cur = []; }
+    if (nx && q.t != null && nx.t != null && nx.t - q.t >= SPLIT_GAP && !longRide(q, nx)) { parts.push(cur); cur = []; }
   }
   if (cur.length) parts.push(cur);
-  // pieces that are only the house (under 150 m of walking) aren't walks
-  let rows = parts.map(walkSummary).filter(function (r) { return r && +r.distance_m >= 150; });
+  // trains, buses and cars are cut out as rides of their own; pieces under 150 m (only the house) aren't walks
+  let rows = [];
+  parts.forEach(function (part) {
+    cutRides(part).forEach(function (x) {
+      const r = walkSummary(x.pts, x.ride);
+      if (r && +r.distance_m >= 150) rows.push(r);
+    });
+  });
   if (!rows.length) rows = [walkSummary(all)].filter(Boolean);
   if (rows.length === 1) rows[0].id = baseId;
   else rows.forEach(function (r, k) { r.id = baseId + '_' + (r.start ? Math.round(Date.parse(r.start) / 1000).toString(36) : String(k)); });
   return rows;
 }
 
-/** One walk's numbers and simplified path, from points already cleaned (spikes gone, stays collapsed). */
-function walkSummary(pts) {
+/** The GPS went quiet for a while (a tunnel, the phone asleep) but you came out far away at a train's or bus's pace: still riding. */
+function longRide(a, b) {
+  const s = (b.t - a.t) / 1000, v = s > 0 ? distM(a, b) / s : 0;
+  return s < 3 * 3600 && v >= 4.5 && v <= 100;
+}
+
+/** Trains, buses and cars in a recording aren't walking. Finds the stretches that go faster than anyone walks (averaged over
+    about 40 seconds, so one jumpy point doesn't count) and cuts there: [{pts, ride}], in order, each starting where the last ended.
+    A stop shorter than 5 minutes (a red light, a station) stays part of the ride. */
+function cutRides(pts) {
+  const FAST = 4.5, TOP = 6, SPAN = 40000, REST = 5 * 60000, n = pts.length;
+  const v = [];
+  for (let k = 0; k + 1 < n; k++) {
+    const a = pts[k], b = pts[k + 1];
+    if (a.t == null || b.t == null || b.t <= a.t || (a.stay && b.stay && a.lat === b.lat && a.lng === b.lng)) { v.push(0); continue; }
+    let i = k, j = k + 1;
+    while (pts[j].t - pts[i].t < SPAN) {
+      const back = i > 0 && !pts[i].stay && pts[i - 1].t != null && pts[i].t - pts[i - 1].t < 60000;
+      const on = j + 1 < n && !pts[j].stay && pts[j + 1].t != null && pts[j + 1].t - pts[j].t < 60000;
+      if (!back && !on) break;
+      if (back) i--;
+      if (on) j++;
+    }
+    const s = (pts[j].t - pts[i].t) / 1000;
+    v.push(s >= 10 ? distM(pts[i], pts[j]) / s : 0);
+  }
+  const runs = [];
+  for (let k = 0; k < v.length; k++) {
+    if (v[k] < FAST) continue;
+    const last = runs[runs.length - 1];
+    if (last && pts[k].t - pts[last.b].t < REST) last.b = k + 1;
+    else runs.push({ a: k, b: k + 1 });
+  }
+  const out = []; let from = 0;
+  runs.forEach(function (r) {
+    let m = 0, top = 0;
+    for (let k = r.a; k < r.b; k++) { m += distM(pts[k], pts[k + 1]); top = Math.max(top, v[k]); }
+    if (top < TOP || m < 600 || pts[r.b].t - pts[r.a].t < 90000) return;   // a jog, or the GPS settling
+    if (r.a > from) out.push({ pts: pts.slice(from, r.a + 1), ride: false });
+    out.push({ pts: pts.slice(r.a, r.b + 1), ride: true });
+    from = r.b;
+  });
+  if (from < n - 1) out.push({ pts: pts.slice(from), ride: false });
+  return out;
+}
+
+/** One walk's (or ride's) numbers and simplified path, from points already cleaned (spikes gone, stays collapsed). */
+function walkSummary(pts, ride) {
   if (!pts || pts.length < 2) return null;
   // staying put before you leave or after you're back isn't part of the walk
   while (pts.length > 2 && pts[0].stay && pts[1].stay && pts[0].lat === pts[1].lat && pts[0].lng === pts[1].lng) pts = pts.slice(1);
@@ -923,7 +989,7 @@ function walkSummary(pts) {
   for (let k = 1; k < kept.length; k++) {
     const a = kept[k - 1], b = kept[k], d = distM(a, b);
     dist += d;
-    if (a.t != null && b.t != null) { const dt = (b.t - a.t) / 1000; if (dt > 0 && dt <= 300 && d / dt >= 0.3 && d / dt <= 7) moving += dt; }
+    if (a.t != null && b.t != null) { const dt = (b.t - a.t) / 1000; if (dt > 0 && d / dt >= 0.3 && (ride || (dt <= 300 && d / dt <= 7))) moving += dt; }
   }
   // climb: rises of 5 m or more while moving (phone GPS height wobbles a lot; smaller rises are mostly that)
   // (heights are averaged over about 20 points first, so the wobble cancels out and real hills remain)
@@ -951,8 +1017,9 @@ function walkSummary(pts) {
   return {
     start: t0 != null ? new Date(t0).toISOString() : '', end: t1 != null ? new Date(t1).toISOString() : '',
     distance_m: String(Math.round(dist)), duration_min: t0 != null ? String(Math.round((t1 - t0) / 60000)) : '',
-    moving_min: t0 != null ? String(Math.round(moving / 60)) : '', climb_m: String(Math.round(climb)),
+    moving_min: t0 != null ? String(Math.round(moving / 60)) : '', climb_m: ride ? '0' : String(Math.round(climb)),
     points: String(path.length), polyline: encodePolyline(path), stays: JSON.stringify(stays),
+    kind: ride ? 'ride' : '',
   };
 }
 
@@ -1056,7 +1123,11 @@ function dayClockIn(ms, tz) {
     return { day: time < NIGHT_END ? addDays(day, -1) : day, time };
   } catch (e) { return null; }
 }
-const tracksOf = tripId => (db.tracks || []).filter(k => k.trip_id === tripId);
+/* A recording can hold rides too (trains, buses, cars), cut out by cutRides and saved with kind 'ride'. tracksOf / tracksFor are
+   the walks only, so everything that measures or draws walking stays right; ridesFor has the rest. */
+const isRide = k => k.kind === 'ride';
+const tracksOf = tripId => (db.tracks || []).filter(k => k.trip_id === tripId && !isRide(k));
+const ridesFor = (tripId, d) => (db.tracks || []).filter(k => k.trip_id === tripId && isRide(k) && k.day === d).sort((a, b) => String(a.start).localeCompare(String(b.start)));
 const tracksFor = (tripId, d) => tracksOf(tripId).filter(k => k.day === d).sort((a, b) => String(a.start).localeCompare(String(b.start)));
 const trackPtsMemo = new Map();
 /** The walk's path as [{lat, lng}] (decoded once). */
@@ -1065,14 +1136,15 @@ function trackPts(k) {
   if (!trackPtsMemo.has(key)) trackPtsMemo.set(key, key ? decodePolyline(key).map(([lat, lng]) => ({ lat, lng })) : []);
   return trackPtsMemo.get(key);
 }
-const trackLabel = k => k.title || 'Walk';
+const trackLabel = k => k.title || (isRide(k) ? 'Ride' : 'Walk');
 /** How far that day: typed-in totals win (they cover the whole day); otherwise the recorded walks, added up. */
 function dayFar(tripId, d) {
   const x = dayTotals(tripId, d);
   if (x && (x.walk_m || x.ride_m || x.steps)) return x;
-  const ks = tracksFor(tripId, d);
-  if (!ks.length) return x;
-  return { walk_m: ks.reduce((m, k) => m + (+k.distance_m || 0), 0), walk_min: ks.reduce((m, k) => m + (+k.duration_min || 0), 0), recorded: true };
+  const ks = tracksFor(tripId, d), rs = ridesFor(tripId, d);
+  if (!ks.length && !rs.length) return x;
+  const add = (list, f) => list.reduce((m, k) => m + (+k[f] || 0), 0);
+  return { walk_m: add(ks, 'distance_m'), walk_min: add(ks, 'duration_min'), ride_m: add(rs, 'distance_m'), ride_min: add(rs, 'duration_min'), recorded: true };
 }
 /** Is this stop's time inside one of the day's recorded walks? (then the walk itself shows how you got there) */
 function inRecordedWalk(tripId, d, time) {
@@ -1134,12 +1206,12 @@ function trackSvg(k, w = 64, h = 48) {
 }
 function trackMeta(k) {
   return [k.start_time ? fmtTime(k.start_time) + (k.end_time ? '–' + fmtTime(k.end_time) : '') : '',
-    +k.distance_m ? fmtLen(+k.distance_m) : '', +k.duration_min ? 'out ' + fmtMins(+k.duration_min) : '',
+    +k.distance_m ? fmtLen(+k.distance_m) : '', +k.duration_min ? (isRide(k) ? '' : 'out ') + fmtMins(+k.duration_min) : '',
     +k.climb_m >= 10 ? '↑ ' + Math.round(+k.climb_m) + ' m' : ''].filter(Boolean).join(' · ');
 }
 function walksBlock(t, d) {
-  const ks = tracksFor(t.id, d), pauses = unloggedPauses(t, d);
-  return ks.map(k => `<div class="walk-row ${k._pending ? 'pending' : ''}" data-track="${esc(k.id)}">${trackSvg(k)}
+  const ks = tracksFor(t.id, d).concat(ridesFor(t.id, d)).sort((a, b) => String(a.start).localeCompare(String(b.start))), pauses = unloggedPauses(t, d);
+  return ks.map(k => `<div class="walk-row ${isRide(k) ? 'ride' : ''} ${k._pending ? 'pending' : ''}" data-track="${esc(k.id)}">${trackSvg(k)}
       <span class="body"><span class="title">${esc(trackLabel(k))}</span><span class="meta">${esc(trackMeta(k))}</span></span></div>` +
     pauses.filter(x => x.track === k.id).map(x => `<div class="pause-row"><span class="dot" aria-hidden="true"></span>
       <span class="what">Paused ${esc(fmtMins(x.min))} · ${esc(fmtTime(x.from))}</span>
@@ -1154,22 +1226,26 @@ async function addTrackFile(t, d, file) {
   const raw = gpxPoints(text);
   if (raw.length < 2) return toast(/<gpx/i.test(text) ? 'No walk in that file' : 'That isn’t a .gpx file');
   // a recording left running comes back as several walks (each saved on its own day)
-  const rows = trackSummaries(raw);
-  const base = rows.length > 1 ? rows[0].id.slice(0, rows[0].id.lastIndexOf('_')) : '';
+  const all = trackSummaries(raw), base = all[0].id.split('_').slice(0, 2).join('_');
+  // an old script would save a ride as a walk, so rides wait until it's updated (then add the file again)
+  const rows = db.rides || (cfg && cfg.demo) ? all : all.filter(k => !isRide(k));
+  if (!rows.length) return toast('That’s a ride, not a walk. Update the script to keep rides');
   const tz = t.timezone;
   const fresh = [];
   rows.forEach(row => {
     const had = (db.tracks || []).find(k => k.id === row.id);
-    if (had && ['distance_m', 'duration_min', 'start', 'end', 'polyline', 'stays'].every(k => String(had[k] ?? '') === String(row[k] ?? ''))) return;
+    if (had && ['distance_m', 'duration_min', 'start', 'end', 'polyline', 'stays', 'kind'].every(k => String(had[k] ?? '') === String(row[k] ?? ''))) return;
     const a = row.start ? dayClockIn(Date.parse(row.start), tz) : null, b = row.end ? dayClockIn(Date.parse(row.end), tz) : null;
     Object.assign(row, { trip_id: t.id, day: a ? a.day : d, start_time: a ? a.time : '', end_time: b ? b.time : '', timezone: tz || '',
       title: had ? had.title || '' : '', note: had ? had.note || '' : '' });
     fresh.push({ row, had });
   });
-  if (!fresh.length) return toast(rows.length > 1 ? `Already saved those ${rows.length} walks` : 'Already saved that walk');
+  const count = list => { const n = list.filter(isRide).length, w = list.length - n; return [w ? `${w} walk${w === 1 ? '' : 's'}` : '', n ? `${n} ride${n === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and '); };
+  if (!fresh.length) return toast(rows.length > 1 ? `Already saved those (${count(rows)})` : 'Already saved that walk');
   // the same file saved before as one walk, now split: the old one goes (the script removes it too)
-  if (base && (db.tracks || []).some(k => k.id === base)) db.tracks = db.tracks.filter(k => k.id !== base);
-  fresh.forEach(({ row }, i) => queue('track', i === 0 && base ? { track: row, replaces: base } : { track: row },
+  const keep = rows.map(k => k.id);
+  db.tracks = (db.tracks || []).filter(k => keep.includes(k.id) || !(k.id === base || k.id.startsWith(base + '_')));
+  fresh.forEach(({ row }, i) => queue('track', i === 0 ? { track: row, replaces: base, keep } : { track: row },
     () => { db.tracks = (db.tracks || []).filter(k => k.id !== row.id).concat([{ ...row, _pending: true }]); }));
   const first = fresh[0].row;
   if (first.day !== d) { ui.logDay[t.id] = first.day; render(); }
@@ -1177,7 +1253,7 @@ async function addTrackFile(t, d, file) {
     toast(`${fresh[0].had ? 'Updated' : 'Saved'}: ${fmtLen(+first.distance_m)}${+first.duration_min ? ', out ' + fmtMins(+first.duration_min) : ''}${first.day !== d ? ' (' + fmtShortDay(first.day) + ')' : ''}`);
   } else {
     const days = [...new Set(fresh.map(x => x.row.day))].map(fmtShortDay).join(', ');
-    toast(`That recording was ${fresh.length} walks (${days}), ${fmtLen(fresh.reduce((m, x) => m + (+x.row.distance_m || 0), 0))} in all`);
+    toast(`That recording was ${count(rows)} (${days}), ${fmtLen(rows.reduce((m, k) => m + (isRide(k) ? 0 : +k.distance_m || 0), 0))} on foot`);
   }
 }
 function openTrack(id) {
@@ -1188,9 +1264,9 @@ function openTrack(id) {
     <h3>${esc(trackLabel(k))}</h3>
     <p class="hint" style="margin-top:-4px">${esc(fmtDay(k.day))}${k.start_time ? ' · ' + esc(fmtTime(k.start_time)) + (k.end_time ? '–' + esc(fmtTime(k.end_time)) : '') : ''}</p>
     <div class="walk-big">${trackSvg(k, 300, 200)}</div>
-    <p class="walk-nums">${+k.distance_m ? `<b>${esc(fmtLen(+k.distance_m))}</b>` : ''}${+k.duration_min ? ` · out for ${esc(fmtMins(+k.duration_min))}${esc(moving)}` : ''}${+k.climb_m >= 10 ? ` · climbed ${Math.round(+k.climb_m)} m` : ''}</p>
-    <div class="field"><label>Name (optional)</label><input id="tk-title" value="${esc(k.title || '')}" placeholder="Walk"></div>
-    <div class="field"><label>Note</label><textarea id="tk-note" rows="2" placeholder="Fog on the cliff, the river loud…">${esc(k.note || '')}</textarea></div>
+    <p class="walk-nums">${+k.distance_m ? `<b>${esc(fmtLen(+k.distance_m))}</b>` : ''}${+k.duration_min ? ` · ${isRide(k) ? 'took' : 'out for'} ${esc(fmtMins(+k.duration_min))}${isRide(k) ? '' : esc(moving)}` : ''}${+k.climb_m >= 10 ? ` · climbed ${Math.round(+k.climb_m)} m` : ''}</p>
+    <div class="field"><label>Name (optional)</label><input id="tk-title" value="${esc(k.title || '')}" placeholder="${isRide(k) ? 'Train to Kumamoto…' : 'Walk'}"></div>
+    <div class="field"><label>Note</label><textarea id="tk-note" rows="2" placeholder="${isRide(k) ? 'What went by the window…' : 'Fog on the cliff, the river loud…'}">${esc(k.note || '')}</textarea></div>
     <div class="btnrow"><button class="btn danger" id="tk-del">Remove</button><button class="btn ghost" id="tk-map">Map</button><button class="btn" id="tk-save">Save</button></div>
   `, sh => {
     $('#tk-save', sh).onclick = () => {
@@ -1201,7 +1277,7 @@ function openTrack(id) {
     $('#tk-map', sh).onclick = () => { closeSheet(); ui.mapDay = k.day; ui.mapLayer = 'lived'; location.hash = `#/trip/${encodeURIComponent(k.trip_id)}/map`; };
     $('#tk-del', sh).onclick = () => {
       closeSheet();
-      undoable('Walk removed', () => { db.tracks = db.tracks.filter(x => x.id !== k.id); }, () => queue('deleteTrack', { id: k.id }));
+      undoable(isRide(k) ? 'Ride removed' : 'Walk removed', () => { db.tracks = db.tracks.filter(x => x.id !== k.id); }, () => queue('deleteTrack', { id: k.id }));
     };
   });
 }
@@ -1375,7 +1451,7 @@ async function pull() {
   await flush();
   if (outbox.length) return;
   try {
-    const data = await api('bootstrap');
+    const data = await api('bootstrap', { tz: phoneTz() });
     const scriptKnowsArtifacts = Array.isArray(data.artifacts), scriptKnowsTracks = Array.isArray(data.tracks);
     db = Object.assign(EMPTY_DB(), data);
     // parked ops go back in the queue once the script knows them (photos and sounds; recorded walks)
@@ -1503,12 +1579,12 @@ function render() {
 
 /** The trip happening today (the one on screen if it is), so logging is one tap from anywhere. */
 function liveTrip() {
-  const r = route(), on = t => t && tripDays(t).includes(logNow(t.timezone).day);
+  const r = route(), on = t => t && tripDays(t).includes(logNow().day);
   const cur = r.name === 'trip' ? tripById(r.id) : null;
   return on(cur) ? cur : db.trips.find(on) || null;
 }
 function navView(active) {
-  const lt = cfg ? liveTrip() : null, st = lt ? stayForDay(lt.id, logNow(lt.timezone).day) : null;
+  const lt = cfg ? liveTrip() : null, st = lt ? stayForDay(lt.id, logNow().day) : null;
   document.body.classList.toggle('live-dock', !!lt);
   const quick = lt ? `<div class="quick${st ? ' four' : ''}">
       <button class="go" data-act="qhere">I’m here</button>
@@ -1533,7 +1609,7 @@ function tripsView() {
     const st = tripStatus(t);
     const its = topItemsFor(t.id);
     const n = k => its.filter(i => i.kind === k).length;
-    const logged = db.log.filter(l => l.trip_id === t.id && !isWander(l) && !isTotals(l)).length;
+    const logged = db.log.filter(l => l.trip_id === t.id && !isWander(l) && !isTotals(l) && !isNight(l)).length;
     return `<div class="trip-card" style="--hue:${hue(t.id)}" data-go="#/trip/${encodeURIComponent(t.id)}">
       <h2>${esc(t.name)}</h2>
       ${t.destination ? `<div class="dest">${esc(t.destination)}</div>` : ''}
@@ -1598,7 +1674,7 @@ function matchesBanner(t) {
 function daysContent(t) {
   const days = scopedDays(t);
   if (!days.length) return matchesBanner(t) + `<div class="empty"><div class="big">Add dates to see your days</div>Then stays, bookings and planned stops line up day by day.<br><br><button class="btn small" data-act="editTrip" data-id="${esc(t.id)}">Add dates</button></div>`;
-  const today = tzNow(t.timezone).day;
+  const today = tzNow().day;
   const unscheduled = scopedTop(t).filter(i => i.kind !== 'fixed' && !i.day).length;
   const fresh = newInbox(t.id).length;
   return matchesBanner(t) + (fresh ? `<div class="banner her"><div><b>${fresh} new</b> from your review link.</div><button class="btn small" data-go="#/trip/${encodeURIComponent(t.id)}/saved">See them</button></div>` : '') + days.map((d, k) => dayCard(t, d, k, today)).join('') +
@@ -1847,12 +1923,12 @@ function savedResults(t) {
 function logDays(t) {
   const days = tripDays(t);
   const extra = [...new Set(db.log.filter(l => l.trip_id === t.id && l.day && !days.includes(l.day)).map(l => l.day)
-    .concat(tracksOf(t.id).map(k => k.day).filter(d => d && !days.includes(d))))];
+    .concat((db.tracks || []).filter(k => k.trip_id === t.id).map(k => k.day).filter(d => d && !days.includes(d))))];
   return [...days, ...extra].sort();
 }
 function currentLogDay(t) {
   if (ui.logDay[t.id]) return ui.logDay[t.id];
-  const days = logDays(t), today = logNow(t.timezone).day;
+  const days = logDays(t), today = logNow().day;
   if (days.includes(today)) return today;
   const withLogs = days.filter(d => logsFor(t.id, d).length);
   if (withLogs.length) return withLogs[withLogs.length - 1];
@@ -1875,8 +1951,8 @@ function totalsLine(t, d) {
   if (!x || !(x.walk_m || x.ride_m || x.steps)) return `<div class="totals-row empty" data-totals="${esc(d)}"><span class="ico" aria-hidden="true">👣</span><span>Add how far you went today <span class="sub">from Health or Google Maps</span></span></div>`;
   const parts = [];
   if (x.walk_m || x.walk_min || x.steps) parts.push(`<b>On foot</b> ${[x.walk_m ? fmtLen(x.walk_m) : '', x.walk_min ? fmtMins(x.walk_min) : '', x.steps ? Number(x.steps).toLocaleString('en-US') + ' steps' : ''].filter(Boolean).join(' · ')}`);
-  if (x.recorded) parts.push(`<span class="sub">From your recorded walks. Tap to type the whole day’s totals instead.</span>`);
-  if (x.ride_m || x.ride_min) parts.push(`<b>By road</b> ${[x.ride_m ? fmtLen(x.ride_m) : '', x.ride_min ? fmtMins(x.ride_min) : ''].filter(Boolean).join(' · ')}`);
+  if (x.ride_m || x.ride_min) parts.push(`<b>${x.recorded ? 'Rides' : 'By road'}</b> ${[x.ride_m ? fmtLen(x.ride_m) : '', x.ride_min ? fmtMins(x.ride_min) : ''].filter(Boolean).join(' · ')}`);
+  if (x.recorded) parts.push(`<span class="sub">From your recordings. Tap to type the whole day’s totals instead.</span>`);
   return `<div class="totals-row" data-totals="${esc(d)}"><span class="ico" aria-hidden="true">👣</span><span>${parts.join('<br>')}</span></div>`;
 }
 function openTotals(t, d) {
@@ -1931,8 +2007,75 @@ function openTotals(t, d) {
     if (del) del.onclick = () => { closeSheet(); undoable('Removed the totals', () => { db.log = db.log.filter(z => z.id !== row.id); }, () => queue('deleteLog', { id: row.id })); };
   });
 }
+/** In the Log: the line if there is one; from 8pm (and on past days) a box asking for it; earlier in the day, a quiet link. */
+function nightCard(t, d) {
+  const now = logNow(), l = nightRow(t.id, d);
+  if (l) {
+    const kept = artifactsOf(l.id), ph = kept.find(a => a.kind === 'photo'), nSnd = kept.filter(a => a.kind === 'sound').length;
+    return `<div class="night-line ${l._pending ? 'pending' : ''}" data-night="${esc(d)}"><div class="t">${l.note ? esc(l.note).replace(/\n/g, '<br>') : '<span class="sub">No words that night</span>'}${nSnd ? `<span class="sub">♪ ${nSnd === 1 ? 'a sound' : nSnd + ' sounds'}</span>` : ''}</div>${ph ? `<img class="entry-thumb" data-art="${esc(ph.id)}" alt="">` : ''}</div>`;
+  }
+  if (d > now.day) return '';
+  if (d === now.day && timeCmp(now.time, '20:00') < 0) return `<div style="text-align:center;margin:0 0 6px"><button class="linkbtn" data-night="${esc(d)}">Write a line about today</button></div>`;
+  return `<button class="night-line empty" data-night="${esc(d)}"><span class="t">${d === now.day ? 'One line about today?' : 'One line about this day?'}<span class="sub">Or just a photo or a sound. No stops needed.</span></span></button>`;
+}
+function openNight(t, d) {
+  let l = nightRow(t.id, d);
+  const today = d === logNow().day;
+  // the row is made when there's something to keep: words, or the first photo or sound
+  const make = note => {
+    l = { id: uid('lg'), trip_id: t.id, day: d, seq: '', time: '', title: 'Tonight', category: NIGHT_CAT, origin: '', note,
+          lat: '', lng: '', logged_at: new Date().toISOString(), timezone: phoneTz() || t.timezone || '', _pending: true };
+    queue('addLog', { id: l.id, trip: t.id, day: d, seq: '', title: l.title, category: NIGHT_CAT, note, logged_at: l.logged_at, timezone: l.timezone }, () => db.log.push(l));
+  };
+  openSheet(`
+    <h3>${today ? 'Tonight' : esc(fmtDay(d))}</h3>
+    <div class="field"><textarea id="nl-text" rows="3" placeholder="What stays with you from today?">${esc(l ? l.note : '')}</textarea></div>
+    <div id="nl-kept"></div>
+    <div class="btnrow">${l ? `<button class="btn danger" id="nl-del">Remove</button>` : ''}<button class="btn" id="nl-save">Save</button></div>
+  `, sh => {
+    const text = () => $('#nl-text', sh).value.trim();
+    const cur = () => nightRow(t.id, d);   // looked up again: a sync can swap the row while the sheet is open
+    const save = () => {
+      l = cur();
+      if (!l) { if (text()) make(text()); return; }
+      const note = text();
+      if (note !== (l.note || '')) { const id = l.id; queue('updateLog', { id, patch: { note } }, () => { const o = db.log.find(x => x.id === id); if (o) o.note = note; }); }
+    };
+    const box = $('#nl-kept', sh);
+    const draw = () => {
+      l = cur();
+      const has = l ? artifactsOf(l.id) : [];
+      const photos = has.filter(a => a.kind === 'photo'), sounds = has.filter(a => a.kind === 'sound');
+      box.innerHTML = `${photos.length ? `<div class="photo-grid">${photos.map(a => `<button class="ph" data-ph="${esc(a.id)}"><img data-art="${esc(a.id)}" alt=""></button>`).join('')}</div>` : ''}
+        ${sounds.map(a => `<div class="sound-row"><audio controls preload="none" data-art="${esc(a.id)}"></audio><span class="meta">${esc(fmtSecs(+a.duration))}</span><button class="x" data-rmart="${esc(a.id)}" aria-label="Remove sound">✕</button></div>`).join('')}
+        <div class="keep-actions">${photos.length < MAX_PHOTOS ? '<button class="btn ghost small" data-addph>+ Photo</button>' : ''}<button class="btn ghost small" data-rec>● Record sound</button></div>`;
+      const ready = () => { l = cur(); if (!l) { make(text()); l = cur(); } return l; };
+      $$('[data-ph]', box).forEach(b => b.onclick = () => { const a = db.artifacts.find(x => x.id === b.dataset.ph); if (a) viewPhoto(a, () => { dropArtifact(a); draw(); }); });
+      $$('[data-rmart]', box).forEach(b => b.onclick = () => { const a = db.artifacts.find(x => x.id === b.dataset.rmart); if (a) { dropArtifact(a); draw(); } });
+      const add = $('[data-addph]', box);
+      if (add) add.onclick = async () => {
+        const shots = await pickPhotos(MAX_PHOTOS - photos.length);
+        if (!shots.length) return;
+        const row = ready();
+        for (const b of shots) await keepArtifact(row, 'photo', { blob: b, mime: 'image/jpeg' });
+        toast(shots.length === 1 ? 'Photo kept' : shots.length + ' photos kept'); draw();
+      };
+      soundButton($('[data-rec]', box), async (blob, secs) => { await keepArtifact(ready(), 'sound', { blob, duration: secs }); toast('Sound kept'); draw(); });
+    };
+    draw();
+    $('#nl-save', sh).onclick = () => {
+      if (!cur() && !text()) { $('#nl-text', sh).focus(); return; }
+      save(); closeSheet(); render(); toast(today ? 'Kept tonight’s line' : 'Kept');
+    };
+    const del = $('#nl-del', sh);
+    if (del) del.onclick = () => {
+      const row = cur(); closeSheet(); if (!row) return;
+      undoable('Removed that line', () => { db.log = db.log.filter(x => x.id !== row.id); db.artifacts = db.artifacts.filter(a => a.log_id !== row.id); }, () => queue('deleteLog', { id: row.id }));
+    };
+  });
+}
 function wrapUpCard(t, d, toReview) {
-  const now = logNow(t.timezone);
+  const now = logNow();
   if (d > now.day || (d === now.day && timeCmp(now.time, '20:00') < 0)) return '';
   const later = store.get('th_wrap_later', {});
   if (later[t.id + ':' + d]) return '';
@@ -1956,8 +2099,8 @@ function logContent(t) {
   const key = 'log:' + d;
   const reorder = ui.reorder === key;
 
-  const homeStay = stayForDay(t.id, d), docked = d === logNow(t.timezone).day && liveTrip() === t;
-  const chips = days.length ? `<div class="filters">${days.map(x => `<button class="${x === d ? 'on' : ''} ${logsFor(t.id, x).length || tracksFor(t.id, x).length ? 'has' : ''}" data-logday="${x}">${esc(fmtShortDay(x))}</button>`).join('')}</div>` : '';
+  const homeStay = stayForDay(t.id, d), docked = d === logNow().day && liveTrip() === t;
+  const chips = days.length ? `<div class="filters">${days.map(x => `<button class="${x === d ? 'on' : ''} ${logsFor(t.id, x).length || tracksFor(t.id, x).length || ridesFor(t.id, x).length || nightRow(t.id, x) ? 'has' : ''}" data-logday="${x}">${esc(fmtShortDay(x))}</button>`).join('')}</div>` : '';
   let list = '', n = 0;
   const start = tops.length ? startsAtStay(t.id, d, tops.find(l => !isWander(l))) : null;
   if (start) list += `<div class="start-row"><span class="sq" aria-hidden="true"></span><span>Started at <b>${esc(start.title)}</b></span></div>`;
@@ -1988,16 +2131,17 @@ function logContent(t) {
     </div>`;
   });
   if (!tops.length && tracksFor(t.id, d).length) list = '';
-  else if (!tops.length) list = `<div class="empty" style="padding:26px 10px"><div class="big">Nothing logged ${d === logNow(t.timezone).day ? 'yet today' : 'this day'}</div>Tap “I’m here” at each stop, or fill the day in tonight. Order matters more than times.</div>`;
+  else if (!tops.length) list = `<div class="empty" style="padding:26px 10px"><div class="big">Nothing logged ${d === logNow().day ? 'yet today' : 'this day'}</div>Tap “I’m here” at each stop, or fill the day in tonight. Order matters more than times.</div>`;
   const wrap = wrapUpCard(t, d, toReview);
 
   return `${chips}
     <div class="log-head"><div class="d">${esc(fmtDay(d))}</div><div class="s">${dayLabel(t, d)} · ${all.length} stop${all.length === 1 ? '' : 's'}${found ? ` · ${found} found` : ''}</div></div>
     ${docked ? '' : `<div class="log-actions">
-      <button class="btn" data-act="here">${d === logNow(t.timezone).day ? 'I’m here' : 'Add a stop'}</button>
+      <button class="btn" data-act="here">${d === logNow().day ? 'I’m here' : 'Add a stop'}</button>
       <button class="btn ghost" data-act="wander">Out wandering</button>
     </div>`}
     ${homeStay && !docked ? `<div class="log-actions" style="margin-top:0"><button class="btn ghost" data-act="home">${esc(homeLabel(homeStay))}</button></div>` : ''}
+    ${nightCard(t, d)}
     ${wrap || `<div style="text-align:center;margin:-2px 0 6px"><button class="linkbtn" data-act="review">Review plan${toReview ? ` (${toReview})` : ''}</button></div>`}
     ${list}
     ${walksBlock(t, d)}
@@ -2069,7 +2213,7 @@ function recapData(t, frame) {
   days.forEach(d => {
     const home = stayForMorning(t.id, d);
     // once you're logging, only nights so far count (a month of residency nights ahead outweighed the towns you'd actually been in)
-    if (home && hasCoords(home) && (!lived || d <= logNow(t.timezone).day)) allPts.push(pt(home));
+    if (home && hasCoords(home) && (!lived || d <= logNow().day)) allPts.push(pt(home));
     let seq = [];
     if (lived) {
       // a wander ends the stop before it (wanderAt) and makes the leg after it a wander (wandered)
@@ -4435,6 +4579,7 @@ function drawMap(t, layer) {
   if (nightStay && nightStay !== home) addHome(nightStay);
 
   if (ui.mapLayer === 'lived') {
+    ridesFor(t.id, d).forEach(k => addWalk(k, { color: C.fixed, weight: 3, dashArray: '7 6' }));
     tracksFor(t.id, d).forEach(k => addWalk(k));
     const seq = flatLogs(t.id, d);
     seq.forEach((l, k) => addNum(l, k + 1, l.parent_id ? C.tour : l.origin === 'found' ? C.found : C.place, 'log'));
@@ -4531,6 +4676,7 @@ function bindCommon() {
   $$('[data-move]').forEach(el => el.onclick = e => { e.stopPropagation(); moveIn(el.dataset.list, el.dataset.id, el.dataset.move); });
   $$('[data-addday]').forEach(el => el.onclick = () => openAddToDay(r.id, el.dataset.addday));
   $$('[data-mapday]').forEach(el => el.onclick = () => { ui.mapDay = el.dataset.mapday; ui.mapLayer = 'plan'; location.hash = `#/trip/${encodeURIComponent(r.id)}/map`; });
+  $$('[data-night]').forEach(el => el.onclick = () => openNight(tripById(r.id), el.dataset.night));
   $$('[data-totals]').forEach(el => el.onclick = () => openTotals(tripById(r.id), el.dataset.totals));
   $$('[data-track]').forEach(el => el.onclick = e => { e.stopPropagation(); openTrack(el.dataset.track); });
   $$('[data-pauseadd]').forEach(el => el.onclick = e => {
@@ -4572,10 +4718,10 @@ function bindCommon() {
     else if (a === 'review') openReview(r.id, currentLogDay(tripById(r.id)));
     else if (a === 'wander') logWander(tripById(r.id), currentLogDay(tripById(r.id)));
     else if (a === 'home') logHome(tripById(r.id), currentLogDay(tripById(r.id)));
-    else if (a === 'qonway') { const lt = liveTrip(); if (lt) logOnMyWay(lt, logNow(lt.timezone).day); }
+    else if (a === 'qonway') { const lt = liveTrip(); if (lt) logOnMyWay(lt, logNow().day); }
     else if (a === 'qhere' || a === 'qwander' || a === 'qhome') {
       const lt = liveTrip(); if (!lt) return;
-      const today = logNow(lt.timezone).day;
+      const today = logNow().day;
       if (a === 'qhere') openHere(lt.id, today);
       else if (a === 'qwander') logWander(lt, today);
       else logHome(lt, today);
@@ -5165,7 +5311,7 @@ async function hereName(p) {
 /* ---------- Travelogue: I'm here ---------- */
 function openHere(tripId, d) {
   const t = tripById(tripId); if (!t) return;
-  const now = logNow(t.timezone);
+  const now = logNow();
   const isToday = d === now.day;
   const logged = new Set(db.log.filter(l => l.trip_id === tripId).map(l => l.item_id).filter(Boolean));
   const dayPlan = plannedStops(tripId, d).concat(fixedEvents(tripId, d).filter(e => e.start).map(e => e.i)).filter(i => !logged.has(i.id));
@@ -5225,7 +5371,7 @@ function openHere(tripId, d) {
     });
     bindPicks();
     ta.oninput = () => { if (ta.value.trim()) { picked = null; $$('[data-pick]', sh).forEach(x => x.classList.remove('on')); } };
-    $('#h-now', sh).onclick = () => { $('#h-time', sh).value = tzNow(t.timezone).time; };
+    $('#h-now', sh).onclick = () => { $('#h-time', sh).value = tzNow().time; };
     // Now / Earlier today
     $$('[data-w]', sh).forEach(b => b.onclick = () => {
       earlier = b.dataset.w === 'earlier';
@@ -5334,9 +5480,9 @@ function openHere(tripId, d) {
       const pos = earlier ? null : livePos;   // where you are now only counts if you're logging where you are now
       // Logged on the spot? Then the time is real: fill it in unless you typed one.
       const spot = it && hasCoords(it) ? it : near ? near : pin ? pin : (!it && !isMapsUrl(text) ? pos : null);
-      if (!time && isToday && pos && spot && meters(pos, spot) < 300) time = tzNow(t.timezone).time;
+      if (!time && isToday && pos && spot && meters(pos, spot) < 300) time = tzNow().time;
       const payload = { id: uid('lg'), trip: tripId, day: d, seq, time, mode: seq || parent_id ? mode : '',
-        parent_id, note: $('#h-note', sh).value.trim(), timezone: t.timezone || '', item_id: it ? it.id : undefined, text: it || near || pin ? undefined : text,
+        parent_id, note: $('#h-note', sh).value.trim(), timezone: (!earlier && phoneTz()) || t.timezone || '', item_id: it ? it.id : undefined, text: it || near || pin ? undefined : text,
         logged_at: new Date().toISOString() };
       if (pos && isToday) { payload.here_lat = pos.lat; payload.here_lng = pos.lng; }
       const local = { id: payload.id, trip_id: tripId, day: d, seq: String(seq), time: payload.time, mode: payload.mode, parent_id, note: payload.note,
@@ -5449,7 +5595,7 @@ function homeLabel(st) {
 }
 function logHome(t, d) {
   const st = stayForDay(t.id, d); if (!st) return;
-  const now = logNow(t.timezone);
+  const now = logNow();
   if (d !== now.day) return openHome(t, d, st);
   const tops = topLogs(t.id, d).filter(l => !isWander(l)), last = tops[tops.length - 1];
   if (last && last.item_id === st.id) { toast('Already back at ' + st.title); return; }
@@ -5460,7 +5606,7 @@ function saveHome(t, d, st, time, live) {
   const tops = topLogs(t.id, d);
   const seq = !tops.length ? 0 : live ? Math.max(...tops.map(seqOf).filter(x => x < 9999), -1) + 1 : seqForTime(tops, time);
   const l = { id: uid('lg'), trip_id: t.id, day: d, seq: String(seq), time, item_id: st.id, title: st.title, lat: st.lat, lng: st.lng, city: st.city || '',
-              place_id: st.place_id || '', category: st.category || 'Stay', origin: 'planned', mode: '', logged_at: new Date().toISOString(), timezone: t.timezone || '' };
+              place_id: st.place_id || '', category: st.category || 'Stay', origin: 'planned', mode: '', logged_at: new Date().toISOString(), timezone: (live && phoneTz()) || t.timezone || '' };
   queue('addLog', { id: l.id, trip: t.id, day: d, seq: l.seq, time, item_id: st.id, category: l.category, logged_at: l.logged_at, timezone: l.timezone },
     () => db.log.push(l));
 }
@@ -5521,18 +5667,18 @@ function onWayFor(t, d) {
   if (w && w.trip === t.id && w.day === d && Date.now() - w.at < 14 * 3600e3) return w.mode;
   // tapped from the iPhone shortcut (no localStorage there): the day's last stop is an On my way marker
   const tops = topLogs(t.id, d), last = tops[tops.length - 1];
-  if (last && isLeave(last) && loggedAgo(last) < 14 * 3600e3) return tourRunning(t.id, d, last.time || logNow(t.timezone).time) ? 'tour' : 'transit';
+  if (last && isLeave(last) && loggedAgo(last) < 14 * 3600e3) return tourRunning(t.id, d, last.time || logNow().time) ? 'tour' : 'transit';
   return '';
 }
 function logOnMyWay(t, d) {
-  const now = logNow(t.timezone), tops = topLogs(t.id, d), last = tops[tops.length - 1];
+  const now = logNow(), tops = topLogs(t.id, d), last = tops[tops.length - 1];
   if (last && isLeave(last)) { toast('Already on your way since ' + fmtTime(last.time)); return; }
   if (recentMarker(t.id, d, LEAVE_CAT)) { toast('Already got that'); return; }
   // still on a day tour: the tour bus. Once its end time has passed (dinner after the tour), a bus.
   const mode = tourRunning(t.id, d, now.time) ? 'tour' : 'transit';
   const seq = tops.length ? Math.max(...tops.map(seqOf).filter(x => x < 9999), -1) + 1 : 0;
   const l = { id: uid('lg'), trip_id: t.id, day: d, seq: String(seq), time: now.time, title: 'On my way', category: LEAVE_CAT, origin: 'found',
-              lat: '', lng: '', logged_at: new Date().toISOString(), timezone: t.timezone || '', _pending: true };
+              lat: '', lng: '', logged_at: new Date().toISOString(), timezone: phoneTz() || t.timezone || '', _pending: true };
   queue('addLog', { id: l.id, trip: t.id, day: d, seq: l.seq, time: l.time, title: l.title, category: LEAVE_CAT, logged_at: l.logged_at, timezone: l.timezone },
     () => db.log.push(l));
   store.set('th_onway', { trip: t.id, day: d, mode, at: Date.now() });
@@ -5543,7 +5689,7 @@ function logOnMyWay(t, d) {
 
 /** One tap: "I've left, I'm just wandering." On a past day it asks for the time instead. */
 function logWander(t, d) {
-  const now = logNow(t.timezone), today = d === now.day;
+  const now = logNow(), today = d === now.day;
   if (!today) return openWander(null, t, d);
   const tops = topLogs(t.id, d);
   if (tops.length && isWander(tops[tops.length - 1]) && !isLeave(tops[tops.length - 1])) { toast('Already wandering since ' + fmtTime(tops[tops.length - 1].time)); return; }
@@ -5556,7 +5702,7 @@ function saveWander(t, d, time, live) {
   // live: after everything logged so far. Backfilled: after the last stop logged before this time.
   const seq = !tops.length ? 0 : live ? Math.max(...tops.map(seqOf).filter(x => x < 9999), -1) + 1 : seqForTime(tops, time);
   const l = { id: uid('lg'), trip_id: t.id, day: d, seq: String(seq), time, title: 'Out wandering', category: WANDER_CAT, origin: 'found',
-              lat: '', lng: '', logged_at: new Date().toISOString(), timezone: t.timezone || '', _pending: true };
+              lat: '', lng: '', logged_at: new Date().toISOString(), timezone: (live && phoneTz()) || t.timezone || '', _pending: true };
   queue('addLog', { id: l.id, trip: t.id, day: d, seq: l.seq, time, title: l.title, category: WANDER_CAT, logged_at: l.logged_at, timezone: l.timezone },
     () => db.log.push(l));
 }
@@ -5566,7 +5712,7 @@ function openWander(l, t, d) {
     <p class="hint" style="margin-top:-4px">When you left the stop before this. It ends that stop; the next stop’s “Got here by” says how you travelled.</p>
     <div class="field"><label>Left at</label>` : `<h3>Out wandering</h3>
     <p class="hint" style="margin-top:-4px">Time between stops that you didn’t log anywhere. Nothing about where you were is kept. It ends the stop before it, and on the poster it’s drawn as a loose wander.</p>
-    <div class="field"><label>From</label>`}<input type="time" id="w-time" value="${esc(l ? l.time : tzNow(t.timezone).time)}"></div>
+    <div class="field"><label>From</label>`}<input type="time" id="w-time" value="${esc(l ? l.time : tzNow().time)}"></div>
     <div class="btnrow">${l ? `<button class="btn danger" id="w-del">Remove</button>` : ''}<button class="btn" id="w-save">${l ? 'Save' : 'Add'}</button></div>
   `, sh => {
     $('#w-save', sh).onclick = () => {
@@ -5909,7 +6055,7 @@ function bindSetup() {
  * Sample data (local only)
  * ============================================================ */
 function demoData() {
-  const d = n => addDays(tzNow('Asia/Tokyo').day, n);
+  const d = n => addDays(tzNow().day, n);
   const every = (o, c) => {
     const to24 = x => { const [hm, ap] = x.split(' '); let [h, m] = hm.split(':').map(Number); if (ap === 'PM' && h < 12) h += 12; if (ap === 'AM' && h === 12) h = 0; return [h, m]; };
     const [oh, om] = to24(o), [ch, cm] = to24(c);
@@ -5971,6 +6117,7 @@ function demoData() {
     ],
     log: [
       { id: 'l1', trip_id: 'tr_demo1', day: d(-1), seq: '0', title: 'Haneda Airport', origin: 'found', time: '15:20', lat: 35.5494, lng: 139.7798 },
+      { id: 'ln1', trip_id: 'tr_demo1', day: d(-1), seq: '', time: '', title: 'Tonight', category: 'Nightly', lat: '', lng: '', note: 'First bowl of ramen, eaten standing up. The whole street smelled of rain.' },
       { id: 'l2', trip_id: 'tr_demo1', day: d(-1), seq: '1', item_id: 'f2', title: 'Hotel in Kuramae', origin: 'planned', mode: 'train', time: '17:05', lat: 35.7037, lng: 139.7930 },
       { id: 'l3', rating: 'loved', trip_id: 'tr_demo1', day: d(-1), seq: '2', title: 'Ramen counter near Kuramae', origin: 'found', mode: 'walk', note: 'Shio ramen, 8 seats', would_return: 'yes', category: 'Ramen restaurant', time: '19:40', lat: 35.7045, lng: 139.7925 },
       { id: 'l4', rating: 'loved', trip_id: 'tr_demo1', day: d(0), seq: '0', item_id: 'p1', title: 'Sensō-ji', origin: 'planned', mode: 'walk', time: '07:10', lat: 35.7148, lng: 139.7967 },

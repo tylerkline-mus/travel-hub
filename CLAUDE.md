@@ -25,7 +25,7 @@ Read this before changing anything. Keep it current when the structure changes.
 - **Chapters**: id, trip_id, name, start, end, radius_km
 - **Shares**: id, token, trip_id, chapter_id, who, created, revoked
 - **Reactions**: id, share_id, item_id, answer (plan | nearby | pass | later), created, updated
-- **Tracks**: id, trip_id, day, title, start, end (ISO), start_time, end_time (trip clock), timezone, distance_m, duration_min, moving_min, climb_m, points, polyline (encoded, ≤ 600 pts), note, created, updated, stays (JSON `[[lat, lng, from, to], …]`, epoch seconds: pauses of 4+ min along the walk)
+- **Tracks**: id, trip_id, day, title, start, end (ISO), start_time, end_time (trip clock), timezone, distance_m, duration_min, moving_min, climb_m, points, polyline (encoded, ≤ 600 pts), note, created, updated, kind ('' = walk, `ride`), stays (JSON `[[lat, lng, from, to], …]`, epoch seconds: pauses of 4+ min along the walk)
 - **Inbox**: id, share_id, trip_id, kind (place | link | ask), text, title, note, category, city, address, lat, lng, place_id, maps_url, website, image, types, hours, status (new | boost | kept | dismissed | asked), item_id, created, updated
 - **Plan**: unused (legacy)
 
@@ -84,6 +84,17 @@ Sample mode runs fully offline. Test with Playwright at 390×844 @2x: route `cdn
 - **Days start at last night's stay** (Oct 2026, Tyler asked): `startStay` = last night's stay only (never tonight's hotel on an arrival day); `startsAtStay` skips it when the first stop *is* that stay. The Log day shows a quiet "Started at <stay>" row (not a Log row, nothing saved) with a leg button before stop 1; the Lived map and the poster draw the first leg from it.
 - **Put in time order** link under the Log day when a timed stop sits after a later one (`outOfTimeOrder` / `putInTimeOrder`: sorts by time, untimed rows ride with the stop before them, saved through `reorder`).
 
+## The night's line (Dec 2026)
+
+- Why: at Nes, Tyler logged stops on only three days; a day without places had nothing to log. Now a day can be one line, a photo or a sound.
+- One Log row per day: `category: 'Nightly'`, title "Tonight", no place, the line in `note`; photos and sounds are ordinary Artifacts on that row. `logsFor` skips it (`isNight`), so it's never a stop. `nightRow`, `nightCard` (a box from 8pm and on past days, a quiet link earlier), `openNight` (the row is made on the first words, photo or sound).
+- Shortcut: `quick` with `what=night`, `text`; a second line the same night is appended. SETUP §7b, with a daily automation.
+
+## Whose clock (Dec 2026)
+
+- Logging uses the **phone's own clock and date** (`logNow()`, `phoneTz()`), not the trip's timezone: on the day he leaves Louisville it's already tomorrow in Tokyo. Live rows are stamped with the phone's timezone. "Open now", daylight and recorded walks still use the trip's.
+- Shortcuts can't say what timezone the phone is in, so the script works it out (`tapTz`): with a location, the trip's timezone unless the longitude is > 4 h away from it, then the phone's last reported one or the script's own; without one, the latest of the last logged row / the app's last open (`PHONE_TZ`, sent with `bootstrap`) if under 6 h old, else the trip's. `here` now follows the 4am rule too.
+
 ## Late nights, double taps, wrapping up (Oct 30 2026, from the first Reykjavík log)
 
 - **Until 4am is still last night** (`NIGHT_END`, `logNow`): every logging "today" (dock buttons, `liveTrip`, `currentLogDay`, I'm here, On my way, Wandering, Back at the hotel) uses `logNow`, which moves 00:00–03:59 onto the previous day. Times stay the real clock ("00:20"). `minsOf` counts 00:00–03:59 as +24 h and `timeCmp` sorts by it, so `seqForTime`, `outOfTimeOrder` and `putInTimeOrder` keep a 00:20 stop after 23:50. Tyler tapped On my way at 00:02; it landed on the next day and he typed 11:57 trying to fix it. `tzNow` is unchanged for everything else (trip status, open now, Days).
@@ -109,6 +120,8 @@ Sample mode runs fully offline. Test with Playwright at 390×844 @2x: route `cdn
 - **Map**: Lived layer draws the day's walks under the pins and drops legs whose stop time falls inside a walk (`inRecordedWalk`, ±2 min). **Paths** chip (when a trip has walks): every walk faint on top of the others (opacity by count) so repeated routes build up; stays shown as home pins; tap a path → `openTrack`.
 - **Poster**: `recapData` returns `walks` (in the frame's days; place frames need a point in the area). `drawPoster` draws them first as a thinner continuous pen line (0.62 × lw), skips walk/wander legs they cover (`walkCovers`), and adds them to the inset probe and label avoidance. `posterFrame` adds walk points within 3 km of what's drawn. A wander inside a walk no longer counts toward Off the map.
 - **Pauses** (Nov 2 2026, Tyler asked): `trackSummary` keeps the interior stays as `stays`. App: `trackStays` (clock times via `dayClockIn`), `dayStays`, `gpsStayFor(trip, d, stop)` = a pause within 90 m of the stop (or its `here_lat`) around its time (−10/+5 min), or for an untimed stop the longest pause within 60 m. Used by: the Log meta ("45 min here", "~8:18am" for untimed), `recapData` (sets `dwell` from the pause, and `time` if the stop had none; `s.gps`), so dot sizes and walk-covering use what the GPS saw. `unloggedPauses`: 8+ min pauses no stop accounts for, not within 120 m of a stay item, shown under the walk row as "Paused 22 min · 8:18am — Add as a stop / ✕" (`addPause`: a found stop at the pause's middle and start time, named by `hereName`; then Not here? can fix it; ✕ remembered in localStorage `th_pause_skip` by `track:from`). Poster key adds **walked** (a small solid squiggle) when the poster has walks (`K.walked`). Walks recorded before Nov 2 have no `stays` until re-shared.
+- **Rides** (Dec 2026, before Japan): trains, buses and cars in a recording used to count as walking (a simulated 3 km + local train read as a 24 km walk). `cutRides` (both files, keep identical) cuts out stretches ≥ 4.5 m/s averaged over ~40 s, with a peak ≥ 6 m/s, ≥ 600 m and ≥ 90 s; stops under 5 min stay in the ride; `longRide` keeps a 30 min–3 h GPS gap crossed at vehicle speed as a ride instead of splitting. Saved as their own Tracks rows, `kind: 'ride'`. App: `tracksOf`/`tracksFor` are **walks only**, `ridesFor` has the rides; shown dashed in the Log and on the Lived map, counted as ride distance in `dayFar`. `bootstrap` returns `rides: true` when the script knows them; until then the app saves only the walks. Re-reading a file replaces every row with its base id (`replaces` + `keep`). Not on posters yet (next: rail lines, train as its own kind; `updateTrack` accepts `kind`).
+- All five recordings sent after Nov 9 2026 were saved unsplit, so the Nov 9 script had never been redeployed. Check for this first when a script fix seems not to work.
 - Not yet: odometer as a journey, visit counts per place, a residency poster lens (Tyler liked these ideas; Nov 1 2026).
 
 ## Adding a stop after the fact (Oct 2026, on the trip)
