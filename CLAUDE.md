@@ -152,6 +152,17 @@ Sample mode runs fully offline. Test with Playwright at 390×844 @2x: route `cdn
 - **Health**: action `health` (`text` = lines of "date time value"; whole numbers = steps, decimals = distance; miles or km worked out from metres per step) merges `steps` / `walk_m` into the day's totals row and keeps the ride numbers. App: How far card → **Paste many days from Health** (`openHealth`). Shortcut: SETUP §7e. Shortcuts groups days by the phone's current timezone. A day with Health but no typed riding still counts recorded rides (`roadSeen` in `dayFar`). If any day lacks a walking time, the poster leaves the total time out.
 - The Worn carousels are in the app now, see Carousels.
 
+## Fixing paths, and paths between stops (Dec 25 2026, Tyler asked)
+
+- Why: he could only name a path or say what kind of ride it was; Google's reading wasn't clear without a map; paths sat in a pile under the stops; and places where Google saw him linger could only become a stop or nothing.
+- **His changes never touch the recording.** They're Carousels rows (no script change; `isMade` keeps them out of the carousel list): `path:<track id>` = `{parts: [{p, s, e, k, st, m, c, t, n, x}]}` (x = changed by hand, the "edited" tag) and `pauses:<trip id>` = `{dots, skip, never}`. `saveMade` writes or removes one; `madeSig(tripId)` goes into any key that remembers a drawing. "Put it back as recorded" = remove the row. Importing the same file again keeps the changes.
+- `liveTracks()` → `piecesOf` turns each row into its pieces: his parts, else (`longStays`) an old unsplit recording cut at every 45+ min stay, else itself. Pieces have ids `<id>~1`… and `_raw`. Always find one with `trackById`, change it with `patchTrack` / `removeTrack` / `savePieces`; never `updateTrack` a piece.
+- `pathTimes(k)`: when he was at each point. Only the start, end and pauses are stored, so the pauses are lined up along the path (at most ~2 m/s between them) and the rest is shared out by distance. `pathBit(k, a, b)` = a stretch by time.
+- **Log**: `logFlow` puts paths, pauses and stops in one order; a long walk is cut at each stop (its GPS pause, else the moment the path passed it, else the logged time) and each unnamed pause. The day's map (`initLogMap`, `paintDay`) is kept between redraws.
+- **`openTrack(id, from, to)`**: real map; Walk / Train / Bus / Car, times, name, note; **Fix the path** = rings A and B mark a stretch, then Draw it again (`getRoutes` streets or straight, through his taps), Take it out, Keep only this, Make it its own. Opened from one leg, only that leg changes and nothing is saved unless he changes something.
+- **Pauses** (8+ min, `unloggedPauses`) are suggestions until he decides: hollow rings on the day's map and Lived, never on posters. Name it → a stop; **Just a dot** (`dayDots`) → a plain dot on maps, trip posters and the carousel Map slide, not in the Log's count; Leave out → gone. The old per-phone `th_pause_skip` / `th_pause_never` are still read.
+- An invisible Undo toast used to keep blocking taps at the bottom of the screen; only `.toast.show` takes taps now.
+
 ## A trip that's over (Dec 25 2026, Tyler asked)
 
 - Why: a finished trip looked the same as one being planned; he felt it should be different. Once `end` is before today (`isPast`), `#/trip/:id` opens on **Story** (`storyView` / `initStory`) instead of Days. Tabs: Story · Map · Log; the plan and saved places are put away at the bottom of the Story. The map opens once on Paths / Lived.
