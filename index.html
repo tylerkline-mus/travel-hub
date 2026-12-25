@@ -594,6 +594,7 @@ body.bygone .sync:has(.dot.ok) { display: none; }
   background: var(--ink); color: var(--paper); padding: 10px 16px; border-radius: var(--r); font-size: 14px; z-index: 2000;
   opacity: 0; transition: all .2s; max-width: calc(100% - 32px); text-align: center; pointer-events: none; }
 .toast.show { opacity: 1; transform: translateX(-50%); }
+#no-room { position: sticky; top: 0; z-index: 1200; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: var(--ink); color: var(--paper); font-size: 14px; line-height: 1.4; }
 .toast.show.has-action { pointer-events: auto; display: flex; align-items: center; gap: 14px; }
 .toast button { border: 0; background: none; color: var(--accent); font-weight: 700; font-size: 14px; padding: 2px 0; cursor: pointer; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .toast button { color: #b9532c; } }
@@ -636,7 +637,7 @@ body.bygone .sync:has(.dot.ok) { display: none; }
 /* ---------- storage (safe) ---------- */
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },   // false = this phone has no room left
   del(k) { try { localStorage.removeItem(k); } catch (e) {} },
 };
 
@@ -2190,7 +2191,26 @@ async function api(action, payload = {}) {
   return j.data;
 }
 
-function saveLocal() { trackV++; store.set('th_cache', db); store.set('th_outbox', outbox); store.set('th_parked', parked); }
+/** What hasn't reached the Sheet yet is saved first. If the phone is out of room, copies of things the Sheet already has make way for it. */
+let noRoom = false;
+function saveLocal() {
+  trackV++;
+  const mine = () => store.set('th_outbox', outbox) && store.set('th_parked', parked);
+  let ok = mine();
+  if (!ok) { store.del('th_routes'); ok = mine(); }
+  if (!ok) { store.del('th_cache'); ok = mine(); }
+  const all = store.set('th_cache', db) && ok, was = noRoom;
+  noRoom = !all; if (was || noRoom) roomNote();
+}
+/** Stays on screen until there's room again. */
+function roomNote() {
+  let el = $('#no-room');
+  if (!noRoom) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'no-room'; el.setAttribute('role', 'alert'); document.body.prepend(el); }
+  const n = outbox.length + parked.length;
+  el.textContent = n ? `This phone is out of room. ${n} thing${n === 1 ? ' hasn’t' : 's haven’t'} reached your Sheet yet: keep the hub open, with signal, until this goes away.`
+    : 'This phone is out of room for the hub. Everything is safe in your Sheet, but the hub may not open without signal. Free up some space on your phone.';
+}
 
 function reconcile(action, data) {
   if (!data) return;
