@@ -28,7 +28,8 @@ const SHEETS = {
           'icon'],                   // a small line drawing Claude made from the stop's photo (JSON paths on a 48-unit square), drawn in the poster's key
   Routes: ['key', 'polyline', 'duration', 'distance', 'created'],
   // Photos, sounds and souvenirs kept with a logged stop. The files live in Drive (Travel Hub / <trip>), private to you.
-  Artifacts: ['id', 'log_id', 'trip_id', 'kind', 'title', 'note', 'file_id', 'mime', 'duration', 'seq', 'created', 'updated'],
+  Artifacts: ['id', 'log_id', 'trip_id', 'kind', 'title', 'note', 'file_id', 'mime', 'duration', 'seq', 'created', 'updated',
+              'day', 'lat', 'lng', 'look'],   // stamps belong to a day, not a stop; look 'photo' = show the photo, not just the ink
   // A chapter is a stretch of a trip (dates + places near where you stay then). It's a lens: items stay on the trip.
   Chapters: ['id', 'trip_id', 'name', 'start', 'end', 'radius_km', 'created', 'updated'],
   // Review links. token is the secret in the link; revoked = when it was turned off.
@@ -42,7 +43,7 @@ const SHEETS = {
   // start/end are ISO times; start_time/end_time the clock in the trip's timezone; moving_min leaves out the standing still.
   Tracks: ['id', 'trip_id', 'day', 'title', 'start', 'end', 'start_time', 'end_time', 'timezone',
            'distance_m', 'duration_min', 'moving_min', 'climb_m', 'points', 'polyline', 'note', 'created', 'updated',
-           'kind',     // '' = a walk, 'ride' = a train, bus or car cut out of a recording
+           'kind',     // '' = a walk; cut out of a recording: 'train' | 'bus' | 'car', or 'ride' until you say which
            'stays'],   // pauses along the walk (4+ min within 50 m): JSON [[lat, lng, from, to], …], times in epoch seconds
 };
 
@@ -232,6 +233,7 @@ const ACTIONS = {
   bootstrap: function (p) {
     rememberPhoneTz(p && p.tz);
     return {
+      stamps: true,  // and can keep stamps (same idea)
       rides: true,   // this script knows rides from walks (the app keeps rides back until it does)
       trips: readTable('Trips'),
       items: readTable('Items'),
@@ -413,26 +415,27 @@ const ACTIONS = {
 
   /** Keep a photo, sound or souvenir with a logged stop. The file (b64) goes to Drive; the row to Artifacts. */
   upload: function (p) {
-    if (!hasTab('Artifacts')) setup();
+    if (!hasTab('Artifacts') || headersOf(sheet('Artifacts')).indexOf('look') < 0) setup();
     const id = String(p.id || newId('ar'));
     const existing = findRow('Artifacts', id);
     if (existing) return existing.obj;
-    const kind = ['photo', 'sound', 'souvenir'].indexOf(p.kind) >= 0 ? p.kind : 'photo';
+    const kind = ['photo', 'sound', 'souvenir', 'stamp'].indexOf(p.kind) >= 0 ? p.kind : 'photo';
     const log = p.log_id ? findRow('Log', p.log_id) : null;
     const tripId = String(p.trip || (log && log.obj.trip_id) || '');
     let fileId = '', mime = String(p.mime || '');
     if (p.b64) {
       const bytes = Utilities.base64Decode(String(p.b64));
       const ext = /png/.test(mime) ? 'png' : /jpe?g/.test(mime) ? 'jpg' : /mp4|m4a|aac/.test(mime) ? 'm4a' : /webm/.test(mime) ? 'webm' : /ogg/.test(mime) ? 'ogg' : 'bin';
-      const when = (log && (log.obj.day || String(log.obj.logged_at).slice(0, 10))) || Utilities.formatDate(new Date(), 'UTC', 'yyyy-MM-dd');
-      const name = [when, (log && log.obj.title) || p.title || 'Stop', kind === 'souvenir' ? (p.title || 'souvenir') : kind]
+      const when = p.day || (log && (log.obj.day || String(log.obj.logged_at).slice(0, 10))) || Utilities.formatDate(new Date(), 'UTC', 'yyyy-MM-dd');
+      const name = [when, (log && log.obj.title) || p.title || (kind === 'stamp' ? 'Stamp' : 'Stop'), kind === 'souvenir' ? (p.title || 'souvenir') : kind]
         .join(' · ').replace(/[\/:*?"<>|]/g, '-').slice(0, 120) + '.' + ext;
       const file = tripFolder(tripId).createFile(Utilities.newBlob(bytes, mime || 'application/octet-stream', name));
       fileId = file.getId();
     }
     const now = new Date().toISOString();
     const row = { id: id, log_id: String(p.log_id || ''), trip_id: tripId, kind: kind, title: p.title || '', note: p.note || '',
-      file_id: fileId, mime: fileId ? mime : '', duration: p.duration || '', seq: p.seq != null ? String(p.seq) : '', created: now, updated: now };
+      file_id: fileId, mime: fileId ? mime : '', duration: p.duration || '', seq: p.seq != null ? String(p.seq) : '', created: now, updated: now,
+      day: p.day || '', lat: p.lat != null ? String(p.lat) : '', lng: p.lng != null ? String(p.lng) : '', look: p.look || '' };
     withLock(function () { if (!findRow('Artifacts', id)) appendObj('Artifacts', row); });
     return row;
   },
@@ -500,7 +503,7 @@ const ACTIONS = {
     const key = PropertiesService.getScriptProperties().getProperty('PLACES_KEY');
     const lat = num(p.lat), lng = num(p.lng);
     if (!key || lat === '' || lng === '') return [];
-    return placesNearby(lat, lng, Math.min(num(p.radius) || 80, 1500), key);
+    return placesNearby(lat, lng, Math.min(num(p.radius) || 80, 1500), key, p.only === 'stations');
   },
 
   /** For the "I'm here" Shortcut: log to today's trip, in one request. Either a place shared from Google Maps
@@ -750,6 +753,7 @@ const ACTIONS = {
         const have = findRow('Tracks', row.id);
         if (have) {
           // the same walk again: read afresh (the reading improves now and then), keeping its name and note
+          if (row.kind && have.obj.kind && have.obj.kind !== 'ride') row.kind = have.obj.kind;   // you said it was a train (or bus, or car)
           const keepNames = { title: have.obj.title, note: have.obj.note, created: have.obj.created, updated: new Date().toISOString() };
           const fresh = Object.assign({}, row, keepNames);
           const same = ['distance_m', 'duration_min', 'start', 'end', 'polyline', 'stays', 'kind'].every(function (k) { return String(have.obj[k] == null ? '' : have.obj[k]) === String(fresh[k] == null ? '' : fresh[k]); });
@@ -763,10 +767,10 @@ const ACTIONS = {
       });
       if (p.format !== 'text') return p.track ? done[0].row : done.map(function (x) { return x.row; });
       const count = function (list) {
-        const n = list.filter(function (x) { return x.row.kind === 'ride'; }).length, w = list.length - n;
+        const n = list.filter(function (x) { return x.row.kind; }).length, w = list.length - n;
         return [w ? w + (w === 1 ? ' walk' : ' walks') : '', n ? n + (n === 1 ? ' ride' : ' rides') : ''].filter(String).join(' and ');
       };
-      const line = function (r) { return (done.length > 1 && r.kind === 'ride' ? 'Ride, ' : '') + dayWord(r.day) + ': ' + lenWords(+r.distance_m) + (r.kind === 'ride' ? ', took ' : ', out for ') + minWords(+r.duration_min) + (r.start_time ? ' from ' + quickClock(r.start_time) : ''); };
+      const line = function (r) { return (done.length > 1 && r.kind ? ({ train: 'Train, ', bus: 'Bus, ', car: 'Car, ' }[r.kind] || 'Ride, ') : '') + dayWord(r.day) + ': ' + lenWords(+r.distance_m) + (r.kind ? ', took ' : ', out for ') + minWords(+r.duration_min) + (r.start_time ? ' from ' + quickClock(r.start_time) : ''); };
       if (done.length === 1) {
         const x = done[0];
         if (x.how === 'same') return 'Already saved that walk (' + dayWord(x.row.day) + ').';
@@ -1391,15 +1395,15 @@ function testSpotName() {
   Logger.log(JSON.stringify(spotName(38.2376, -85.5503)));
 }
 
-function placesNearby(lat, lng, radius, key) {
+function placesNearby(lat, lng, radius, key, stations) {
   const res = UrlFetchApp.fetch('https://places.googleapis.com/v1/places:searchNearby', {
     method: 'post',
     contentType: 'application/json',
-    payload: JSON.stringify({
+    payload: JSON.stringify(Object.assign({
       locationRestriction: { circle: { center: { latitude: lat, longitude: lng }, radius: radius } },
       maxResultCount: 8, rankPreference: 'DISTANCE',
-      excludedTypes: ['parking', 'atm', 'bus_stop'],   // Nearby Search only accepts Table A types (no route / street_address)
-    }),
+    }, stations ? { includedTypes: ['train_station', 'subway_station', 'light_rail_station'] }
+      : { excludedTypes: ['parking', 'atm', 'bus_stop'] })),   // Nearby Search only accepts Table A types (no route / street_address)
     headers: {
       'X-Goog-Api-Key': key,
       'X-Goog-FieldMask': ['id', 'displayName', 'formattedAddress', 'location', 'primaryTypeDisplayName', 'googleMapsUri', 'addressComponents']
@@ -1754,7 +1758,8 @@ function cutRides(pts) {
     for (let k = r.a; k < r.b; k++) { m += distM(pts[k], pts[k + 1]); top = Math.max(top, v[k]); }
     if (top < TOP || m < 600 || pts[r.b].t - pts[r.a].t < 90000) return;   // a jog, or the GPS settling
     if (r.a > from) out.push({ pts: pts.slice(from, r.a + 1), ride: false });
-    out.push({ pts: pts.slice(r.a, r.b + 1), ride: true });
+    // faster than 120 km/h for a while is a train; slower could be a train, a bus or a car (you say which in the Log)
+    out.push({ pts: pts.slice(r.a, r.b + 1), ride: top >= 33 ? 'train' : 'ride' });
     from = r.b;
   });
   if (from < n - 1) out.push({ pts: pts.slice(from), ride: false });
@@ -1806,7 +1811,7 @@ function walkSummary(pts, ride) {
     distance_m: String(Math.round(dist)), duration_min: t0 != null ? String(Math.round((t1 - t0) / 60000)) : '',
     moving_min: t0 != null ? String(Math.round(moving / 60)) : '', climb_m: ride ? '0' : String(Math.round(climb)),
     points: String(path.length), polyline: encodePolyline(path), stays: JSON.stringify(stays),
-    kind: ride ? 'ride' : '',
+    kind: ride || '',
   };
 }
 

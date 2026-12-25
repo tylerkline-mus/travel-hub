@@ -166,7 +166,8 @@ For the walks you want drawn as the real path. Record the walk in **Open GPX Tra
 
 Good to know:
 - Sending the same file twice saves it once.
-- Trains, buses and cars in a recording are cut out and saved as rides, so they never count as walking.
+- Trains, buses and cars in a recording are cut out and saved as rides, so they never count as walking. Anything faster than 120 km/h is marked a train; for the rest, tap **Train**, **Bus** or **Car** on the ride in the Log.
+- **Stamps**: ink the stamp in your book, then **+ Stamp** in the Log and photograph it (plain paper, stamp filling the frame). The photo goes to your Travel Hub folder in Drive; the app lifts the ink off the page for the **Stamp book**.
 - Left it recording all day? Share it anyway: the hub splits it into separate walks wherever you stayed put for 45+ minutes, and drops the stray GPS jumps you get indoors. Saving after each walk still gives the cleanest result.
 - If something's off, the notification says what arrived (how many characters, and how it starts), which shows whether the shortcut sent the walk or just its name.
 - No signal? Save the file in Open GPX Tracker and share it later. It still lands on the day you walked.

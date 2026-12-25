@@ -184,6 +184,8 @@ main { padding: 6px 16px 24px; max-width: 720px; margin: 0 auto; }
 .walk-row { display: flex; align-items: center; gap: 12px; margin: 8px 0 4px; padding: 8px 14px 8px 8px; border: 1px solid var(--line); border-radius: 12px;
   background: var(--card); cursor: pointer; }
 .walk-row.pending { opacity: .6; }
+.ride-q { display: flex; gap: 6px; margin-top: 6px; }
+.ride-q button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 6px 13px; font: inherit; font-size: 13px; cursor: pointer; }
 .walk-row.ride .walk-svg { color: var(--fixed); background: color-mix(in srgb, var(--fixed) 8%, transparent); }
 .walk-row.ride .walk-svg path { stroke-dasharray: 4 3; }
 .walk-row .walk-svg { flex: none; color: var(--found); background: color-mix(in srgb, var(--found) 8%, transparent); border-radius: 8px; }
@@ -334,6 +336,23 @@ nav.tabs.live > button { padding-top: 2px; padding-bottom: 2px; }
 .pick { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); background: var(--card); border-radius: 10px; margin-bottom: 6px; cursor: pointer; }
 .pick.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
 .pick .body { flex: 1; min-width: 0; }
+.stamp { border: 0; background: none; padding: 0; font: inherit; color: #2a241c; text-align: center; cursor: pointer; min-width: 0; display: block; }
+.stamp .im { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; }
+.stamp img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.stamp img:not([src]) { visibility: hidden; }
+.stamp img.photo, .stamp-big img.photo { border-radius: 6px; }
+.stamp .n { display: block; margin-top: 6px; font-size: 13px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.stamp .d { display: block; font-size: 12px; color: #7a7064; }
+.stamp.pending { opacity: .75; }
+.stamp-strip, .stamp-page, .stamp-big { background: #fbf8f0; border: 1px solid var(--line); border-radius: 12px; }   /* paper stays paper in dark mode: ink needs it */
+.stamp-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 12px; margin: 12px 0 6px; }
+.stamp-page { padding: 22px 18px 26px; margin-top: 8px; color: #2a241c; }
+.stamp-page .h { font-family: var(--serif); font-size: 24px; font-weight: 600; }
+.stamp-page .s { color: #7a7064; font-size: 14px; margin-top: 2px; }
+.stamp-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 26px 22px; margin-top: 22px; }
+.stamp-big { display: flex; align-items: center; justify-content: center; height: 250px; padding: 14px; margin-bottom: 12px; box-sizing: border-box; }
+.stamp-big img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.stamp-big img:not([src]) { visibility: hidden; }
 .night-line { display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; margin: 4px 0 14px; padding: 12px 14px; border: 0; border-left: 3px solid var(--found);
   background: color-mix(in srgb, var(--found) 7%, transparent); border-radius: 0 12px 12px 0; text-align: left; color: var(--ink); font: inherit; cursor: pointer; }
 .night-line .t { flex: 1; min-width: 0; font-family: var(--serif); font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; }
@@ -967,7 +986,8 @@ function cutRides(pts) {
     for (let k = r.a; k < r.b; k++) { m += distM(pts[k], pts[k + 1]); top = Math.max(top, v[k]); }
     if (top < TOP || m < 600 || pts[r.b].t - pts[r.a].t < 90000) return;   // a jog, or the GPS settling
     if (r.a > from) out.push({ pts: pts.slice(from, r.a + 1), ride: false });
-    out.push({ pts: pts.slice(r.a, r.b + 1), ride: true });
+    // faster than 120 km/h for a while is a train; slower could be a train, a bus or a car (you say which in the Log)
+    out.push({ pts: pts.slice(r.a, r.b + 1), ride: top >= 33 ? 'train' : 'ride' });
     from = r.b;
   });
   if (from < n - 1) out.push({ pts: pts.slice(from), ride: false });
@@ -1019,7 +1039,7 @@ function walkSummary(pts, ride) {
     distance_m: String(Math.round(dist)), duration_min: t0 != null ? String(Math.round((t1 - t0) / 60000)) : '',
     moving_min: t0 != null ? String(Math.round(moving / 60)) : '', climb_m: ride ? '0' : String(Math.round(climb)),
     points: String(path.length), polyline: encodePolyline(path), stays: JSON.stringify(stays),
-    kind: ride ? 'ride' : '',
+    kind: ride || '',
   };
 }
 
@@ -1125,7 +1145,9 @@ function dayClockIn(ms, tz) {
 }
 /* A recording can hold rides too (trains, buses, cars), cut out by cutRides and saved with kind 'ride'. tracksOf / tracksFor are
    the walks only, so everything that measures or draws walking stays right; ridesFor has the rest. */
-const isRide = k => k.kind === 'ride';
+const isRide = k => !!k.kind;
+const RIDE_KINDS = [['train', 'Train'], ['bus', 'Bus'], ['car', 'Car']];   // 'ride' = not said yet
+const rideLabel = k => (RIDE_KINDS.find(x => x[0] === k.kind) || [])[1] || 'Ride';
 const tracksOf = tripId => (db.tracks || []).filter(k => k.trip_id === tripId && !isRide(k));
 const ridesFor = (tripId, d) => (db.tracks || []).filter(k => k.trip_id === tripId && isRide(k) && k.day === d).sort((a, b) => String(a.start).localeCompare(String(b.start)));
 const tracksFor = (tripId, d) => tracksOf(tripId).filter(k => k.day === d).sort((a, b) => String(a.start).localeCompare(String(b.start)));
@@ -1136,15 +1158,23 @@ function trackPts(k) {
   if (!trackPtsMemo.has(key)) trackPtsMemo.set(key, key ? decodePolyline(key).map(([lat, lng]) => ({ lat, lng })) : []);
   return trackPtsMemo.get(key);
 }
-const trackLabel = k => k.title || (isRide(k) ? 'Ride' : 'Walk');
+const trackLabel = k => k.title || (isRide(k) ? rideLabel(k) : 'Walk');
 /** How far that day: typed-in totals win (they cover the whole day); otherwise the recorded walks, added up. */
 function dayFar(tripId, d) {
   const x = dayTotals(tripId, d);
-  if (x && (x.walk_m || x.ride_m || x.steps)) return x;
-  const ks = tracksFor(tripId, d), rs = ridesFor(tripId, d);
-  if (!ks.length && !rs.length) return x;
+  const ks = tracksFor(tripId, d), all = ridesFor(tripId, d), rs = all.filter(k => k.kind !== 'train'), tr = all.filter(k => k.kind === 'train');
   const add = (list, f) => list.reduce((m, k) => m + (+k[f] || 0), 0);
-  return { walk_m: add(ks, 'distance_m'), walk_min: add(ks, 'duration_min'), ride_m: add(rs, 'distance_m'), ride_min: add(rs, 'duration_min'), recorded: true };
+  // trains are their own number; typed totals have no box for them, so recorded ones still count
+  const rail = tr.length ? { rail_m: add(tr, 'distance_m'), rail_min: add(tr, 'duration_min') } : {};
+  if (x && (x.walk_m || x.ride_m || x.steps)) return { ...x, ...rail };
+  if (!ks.length && !all.length) return x;
+  return { ...rail, walk_m: add(ks, 'distance_m'), walk_min: add(ks, 'duration_min'), ride_m: add(rs, 'distance_m'), ride_min: add(rs, 'duration_min'), recorded: true };
+}
+/** The recorded ride that got you from one stop to the next (it starts after you were at the first and ends before the second), if any. */
+function rideBetween(tripId, d, from, to) {
+  if (!to) return null;
+  return ridesFor(tripId, d).find(k => k.start_time && k.end_time && minsOf(k.end_time) <= minsOf(to) + 10
+    && (from ? minsOf(k.start_time) >= minsOf(from) - 10 : minsOf(k.end_time) >= minsOf(to) - 60)) || null;
 }
 /** Is this stop's time inside one of the day's recorded walks? (then the walk itself shows how you got there) */
 function inRecordedWalk(tripId, d, time) {
@@ -1212,7 +1242,7 @@ function trackMeta(k) {
 function walksBlock(t, d) {
   const ks = tracksFor(t.id, d).concat(ridesFor(t.id, d)).sort((a, b) => String(a.start).localeCompare(String(b.start))), pauses = unloggedPauses(t, d);
   return ks.map(k => `<div class="walk-row ${isRide(k) ? 'ride' : ''} ${k._pending ? 'pending' : ''}" data-track="${esc(k.id)}">${trackSvg(k)}
-      <span class="body"><span class="title">${esc(trackLabel(k))}</span><span class="meta">${esc(trackMeta(k))}</span></span></div>` +
+      <span class="body"><span class="title">${esc(trackLabel(k))}</span><span class="meta">${esc(trackMeta(k))}</span>${k.kind === 'ride' ? `<span class="ride-q">${RIDE_KINDS.map(([v, n]) => `<button data-ridekind="${esc(k.id)}" data-k="${v}">${n}</button>`).join('')}</span>` : ''}</span></div>` +
     pauses.filter(x => x.track === k.id).map(x => `<div class="pause-row"><span class="dot" aria-hidden="true"></span>
       <span class="what">Paused ${esc(fmtMins(x.min))} · ${esc(fmtTime(x.from))}</span>
       <button class="linkbtn" data-pauseadd="${esc(k.id)}:${x.i}">Add as a stop</button><button class="linkbtn quiet" data-pauseskip="${esc(k.id)}:${x.a}" aria-label="Not a stop">✕</button></div>`).join('')).join('') +
@@ -1234,6 +1264,7 @@ async function addTrackFile(t, d, file) {
   const fresh = [];
   rows.forEach(row => {
     const had = (db.tracks || []).find(k => k.id === row.id);
+    if (had && row.kind && had.kind && had.kind !== 'ride') row.kind = had.kind;   // what you said it was stays
     if (had && ['distance_m', 'duration_min', 'start', 'end', 'polyline', 'stays', 'kind'].every(k => String(had[k] ?? '') === String(row[k] ?? ''))) return;
     const a = row.start ? dayClockIn(Date.parse(row.start), tz) : null, b = row.end ? dayClockIn(Date.parse(row.end), tz) : null;
     Object.assign(row, { trip_id: t.id, day: a ? a.day : d, start_time: a ? a.time : '', end_time: b ? b.time : '', timezone: tz || '',
@@ -1265,12 +1296,16 @@ function openTrack(id) {
     <p class="hint" style="margin-top:-4px">${esc(fmtDay(k.day))}${k.start_time ? ' · ' + esc(fmtTime(k.start_time)) + (k.end_time ? '–' + esc(fmtTime(k.end_time)) : '') : ''}</p>
     <div class="walk-big">${trackSvg(k, 300, 200)}</div>
     <p class="walk-nums">${+k.distance_m ? `<b>${esc(fmtLen(+k.distance_m))}</b>` : ''}${+k.duration_min ? ` · ${isRide(k) ? 'took' : 'out for'} ${esc(fmtMins(+k.duration_min))}${isRide(k) ? '' : esc(moving)}` : ''}${+k.climb_m >= 10 ? ` · climbed ${Math.round(+k.climb_m)} m` : ''}</p>
+    ${isRide(k) ? `<div class="seg" id="tk-kind">${RIDE_KINDS.map(([v, n]) => `<button data-k="${v}" class="${k.kind === v ? 'on' : ''}">${n}</button>`).join('')}</div>` : ''}
     <div class="field"><label>Name (optional)</label><input id="tk-title" value="${esc(k.title || '')}" placeholder="${isRide(k) ? 'Train to Kumamoto…' : 'Walk'}"></div>
     <div class="field"><label>Note</label><textarea id="tk-note" rows="2" placeholder="${isRide(k) ? 'What went by the window…' : 'Fog on the cliff, the river loud…'}">${esc(k.note || '')}</textarea></div>
     <div class="btnrow"><button class="btn danger" id="tk-del">Remove</button><button class="btn ghost" id="tk-map">Map</button><button class="btn" id="tk-save">Save</button></div>
   `, sh => {
+    let kind = k.kind || '';
+    $$('#tk-kind button', sh).forEach(b => b.onclick = () => { kind = b.dataset.k; $$('#tk-kind button', sh).forEach(o => o.classList.toggle('on', o === b)); });
     $('#tk-save', sh).onclick = () => {
       const patch = { title: $('#tk-title', sh).value.trim(), note: $('#tk-note', sh).value.trim() };
+      if (kind !== (k.kind || '')) patch.kind = kind;
       queue('updateTrack', { id: k.id, patch }, () => Object.assign(k, patch));
       closeSheet();
     };
@@ -1410,6 +1445,10 @@ async function flush() {
         if (!blob) { outbox.shift(); saveLocal(); continue; }   // the file is gone from the phone; nothing to send
         payload = { ...payload, b64: await blobToB64(blob) };
       }
+      // stamps need the updated script (an old one would file them as plain photos): keep them here until it's in
+      if (op.action === 'upload' && payload.kind === 'stamp' && !db.stamps && !cfg.demo) {
+        parked.push(op); outbox.shift(); saveLocal(); toast('Stamps are kept on your phone until the script is updated'); continue;
+      }
       const data = await api(op.action, payload);
       if (op.action === 'add' && data && data._duplicate) db.items = db.items.filter(i => i.id !== op.payload.id);
       reconcile(op.action, data);
@@ -1455,7 +1494,7 @@ async function pull() {
     const scriptKnowsArtifacts = Array.isArray(data.artifacts), scriptKnowsTracks = Array.isArray(data.tracks);
     db = Object.assign(EMPTY_DB(), data);
     // parked ops go back in the queue once the script knows them (photos and sounds; recorded walks)
-    const ready = o => TRACK_OPS.includes(o.action) ? scriptKnowsTracks : scriptKnowsArtifacts;
+    const ready = o => TRACK_OPS.includes(o.action) ? scriptKnowsTracks : o.payload.kind === 'stamp' ? !!data.stamps : scriptKnowsArtifacts;
     if (parked.some(ready)) { outbox.push(...parked.filter(ready)); parked = parked.filter(o => !ready(o)); }
     outbox.concat(parked).filter(o => o.action === 'track').forEach(o => { if (!db.tracks.some(k => k.id === o.payload.track.id)) db.tracks.push({ ...o.payload.track, _pending: true }); });
     // anything not yet in the Sheet stays visible
@@ -1636,6 +1675,7 @@ function tripView(id, sub) {
   const head = `<header class="top"><button class="iconbtn" data-go="#/" aria-label="Back">${I.back}</button><h1>${esc(t.name)}</h1>${syncBadge()}<button class="iconbtn" data-act="editTrip" data-id="${esc(t.id)}" aria-label="Edit trip">${I.edit}</button></header>`;
   const tabbar = `<div class="subtabs">${tabs.map(([k, l]) => `<button class="${sub === k ? 'on' : ''}" data-go="${base}/${k}">${l}</button>`).join('')}</div>`;
   if (sub === 'recap') return recapView(t);
+  if (sub === 'stamps') return stampBookView(t);
   if (sub === 'map') {
     return head + `<div style="padding:0 16px">${chaptersOf(t.id).length ? chapterRow(t) : ''}${tabbar}</div><div id="mapwrap">${mapChips(t)}<div id="map"></div>${mapLayerToggle(t)}<div class="map-note" id="map-note" hidden></div></div>`;
   }
@@ -1948,9 +1988,10 @@ function unratedStops(t, d) {
 /** Shown from 8pm on today, and on any past day, until there's nothing left to rate or review. */
 function totalsLine(t, d) {
   const x = dayFar(t.id, d);
-  if (!x || !(x.walk_m || x.ride_m || x.steps)) return `<div class="totals-row empty" data-totals="${esc(d)}"><span class="ico" aria-hidden="true">👣</span><span>Add how far you went today <span class="sub">from Health or Google Maps</span></span></div>`;
+  if (!x || !(x.walk_m || x.ride_m || x.rail_m || x.steps)) return `<div class="totals-row empty" data-totals="${esc(d)}"><span class="ico" aria-hidden="true">👣</span><span>Add how far you went today <span class="sub">from Health or Google Maps</span></span></div>`;
   const parts = [];
   if (x.walk_m || x.walk_min || x.steps) parts.push(`<b>On foot</b> ${[x.walk_m ? fmtLen(x.walk_m) : '', x.walk_min ? fmtMins(x.walk_min) : '', x.steps ? Number(x.steps).toLocaleString('en-US') + ' steps' : ''].filter(Boolean).join(' · ')}`);
+  if (x.rail_m) parts.push(`<b>By train</b> ${[fmtLen(x.rail_m), x.rail_min ? fmtMins(x.rail_min) : ''].filter(Boolean).join(' · ')}`);
   if (x.ride_m || x.ride_min) parts.push(`<b>${x.recorded ? 'Rides' : 'By road'}</b> ${[x.ride_m ? fmtLen(x.ride_m) : '', x.ride_min ? fmtMins(x.ride_min) : ''].filter(Boolean).join(' · ')}`);
   if (x.recorded) parts.push(`<span class="sub">From your recordings. Tap to type the whole day’s totals instead.</span>`);
   return `<div class="totals-row" data-totals="${esc(d)}"><span class="ico" aria-hidden="true">👣</span><span>${parts.join('<br>')}</span></div>`;
@@ -2144,6 +2185,7 @@ function logContent(t) {
     ${nightCard(t, d)}
     ${wrap || `<div style="text-align:center;margin:-2px 0 6px"><button class="linkbtn" data-act="review">Review plan${toReview ? ` (${toReview})` : ''}</button></div>`}
     ${list}
+    ${stampsBlock(t, d)}
     ${walksBlock(t, d)}
     ${totalsLine(t, d)}
     <div style="display:flex;gap:6px;justify-content:center;margin-top:10px">
@@ -2270,17 +2312,20 @@ function recapData(t, frame) {
     (lived ? i.status !== 'done' && !logs.some(l => l.item_id === i.id) : !i.day)).map(i => pt(i)).filter(ft.inArea);
 
   // Leg lengths: real path when the Routes cache has it, else straight line
-  let walked = 0, moved = 0, rode = 0;
+  let walked = 0, moved = 0, rode = 0, railed = 0, railMin = 0;
   const estWalk = {}, estRide = {};
   tracks.forEach(tr => tr.pts.forEach((b, k) => {
     if (!k) return;
     const a = tr.pts[k - 1];
     const mode = b.mode || guessMode(a, b);
+    // a recorded ride is that leg: its real distance is added below instead of a guess
+    if (lived && mode !== 'walk') { const rk = rideBetween(t.id, tr.day, a.time, b.time); if (rk) { b.ride = rk.id; return; } }
     const pl = routeCache[routeKey({ from: [a.lat, a.lng], to: [b.lat, b.lng], mode })];
     let m = 0;
     if (pl) { const p = decodePolyline(pl); for (let j = 1; j < p.length; j++) m += meters({ lat: p[j - 1][0], lng: p[j - 1][1] }, { lat: p[j][0], lng: p[j][1] }); }
     else m = meters(a, b) * (mode === 'walk' ? 1.2 : 1.15);
     moved += m; if (mode === 'walk') { walked += m; estWalk[tr.day] = (estWalk[tr.day] || 0) + m; }
+    else if (mode === 'train') railed += m;
     else if (/^(car|tour|transit|bus)$/.test(mode)) { rode += m; estRide[tr.day] = (estRide[tr.day] || 0) + m; }
   }));
   // Day totals typed in from Health / Google Maps replace the guess for that day (not for an area frame: they cover the whole day)
@@ -2290,7 +2335,10 @@ function recapData(t, frame) {
     const x = dayFar(t.id, d); if (!x) return;
     totals[d] = x; measured = true;
     if (x.walk_m) { walked += x.walk_m - (estWalk[d] || 0); moved += x.walk_m - (estWalk[d] || 0); }
-    if (x.ride_m) { rode += x.ride_m - (estRide[d] || 0); moved += x.ride_m - (estRide[d] || 0); }
+    // typed totals cover the whole day's riding; recorded rides only add what they saw (the legs they cover weren't guessed)
+    const est = x.recorded ? 0 : estRide[d] || 0;
+    if (x.ride_m) { rode += x.ride_m - est; moved += x.ride_m - est; }
+    if (x.rail_m) { railed += x.rail_m; moved += x.rail_m; railMin += x.rail_min || 0; }
     walkMin += x.walk_min || 0; rideMin += x.ride_min || 0; steps += x.steps || 0;
   });
   let wandered = 0;
@@ -2302,6 +2350,13 @@ function recapData(t, frame) {
     const wp = trackPts(k);
     if (wp.length > 1 && (!frame || frame.kind !== 'place' || wp.some(ft.inArea))) walks.push({ day: d, id: k.id, pts: wp, start_time: k.start_time, end_time: k.end_time, m: +k.distance_m || 0, min: +k.duration_min || 0 });
   }));
+  const rides = [];
+  if (lived) days.filter(ft.inDay).forEach(d => ridesFor(t.id, d).forEach(k => {
+    const rp = trackPts(k), ends = [rp[0], rp[rp.length - 1]];
+    if (rp.length < 2 || (frame && frame.kind === 'place' && !ends.every(ft.inArea))) return;
+    rides.push({ day: d, id: k.id, kind: k.kind, pts: rp });
+    if (frame && frame.kind === 'place') { const m = +k.distance_m || 0; moved += m; if (k.kind === 'train') { railed += m; railMin += +k.duration_min || 0; } else { rode += m; rideMin += +k.duration_min || 0; } }
+  }));
   const busiest = perDay.reduce((x, y) => (y.n > (x ? x.n : 0) ? y : x), null);
   const inDays = perDay.filter(x => x.in).map(x => x.day);
   // a place frame leaves out the day's typed totals (they cover the whole day), but a recorded walk is where it was:
@@ -2311,7 +2366,7 @@ function recapData(t, frame) {
     walks.forEach(w => { (byDay[w.day] ||= { m: 0, min: 0 }); byDay[w.day].m += w.m; byDay[w.day].min += w.min; });
     Object.entries(byDay).forEach(([d, x]) => { walked += x.m - (estWalk[d] || 0); moved += x.m - (estWalk[d] || 0); walkMin += x.min; measured = true; });
   }
-  return { lived, days, tracks, walks, stops, homes: [...homes.values()], unvisited, perDay, walked, moved, rode, busiest, allPts, sliced: !ft.all, wandered,
+  return { lived, days, tracks, walks, rides, railed, railMin, stops, homes: [...homes.values()], unvisited, perDay, walked, moved, rode, busiest, allPts, sliced: !ft.all, wandered,
     totals, measured, walkMin, rideMin, steps,
     from: inDays[0], to: inDays[inDays.length - 1],
     found: stops.filter(s => s.found).length, marked: stops.filter(s => s.mark),
@@ -2981,10 +3036,20 @@ function drawPoster(canvas, t, data, prefs, ground, credits) {
       ctx.save(); ctx.strokeStyle = L.ink; ctx.lineWidth = lw * 0.62; ctx.globalAlpha = .82; ctx.setLineDash([]);
       ctx.beginPath(); w.pts.forEach((q, j) => { const c = P(q); j ? ctx.lineTo(c.x, c.y) : ctx.moveTo(c.x, c.y); }); ctx.stroke(); ctx.restore();
     });
+    // recorded rides that start and end in the drawing: the real line. (One that leaves is left to its leg's fading stub.)
+    const rideDrawn = new Set();
+    (data.rides || []).forEach(r => {
+      const q = r.pts.map(P); if (!inDrawing(q[0]) || !inDrawing(q[q.length - 1])) return;
+      rideDrawn.add(r.id); ctx.strokeStyle = L.ink; ctx.globalAlpha = .9;
+      if (r.kind === 'train') railLine(ctx, q, lw);
+      else { ctx.lineWidth = lw; ctx.setLineDash([1, lw * 3.2]); ctx.beginPath(); q.forEach((c, j) => j ? ctx.lineTo(c.x, c.y) : ctx.moveTo(c.x, c.y)); ctx.stroke(); ctx.setLineDash([]); }
+      ctx.globalAlpha = 1; ctx.lineWidth = lw;
+    });
     data.tracks.forEach((tr, ti) => tr.pts.forEach((b, k) => {
       if (!k) return;
       const a = tr.pts[k - 1];
       const mode = b.mode || guessMode(a, b);
+      if (b.ride && rideDrawn.has(b.ride)) return;
       // the recorded walk already draws this leg (or this wander) for real
       if ((b.wandered || mode === 'walk') && walkCovers(tr.day, b.time)) return;
       const A0 = P(a), B0 = P(b), inA = inDrawing(A0), inB = inDrawing(B0);
@@ -3008,6 +3073,7 @@ function drawPoster(canvas, t, data, prefs, ground, credits) {
       }
       ctx.strokeStyle = L.ink;
       if (b.wandered) return wanderLeg(ctx, A0, B0, lw, ti * 13 + k, dotR(a));
+      if (mode === 'train') { ctx.globalAlpha = .9; return railLine(ctx, bowPts(A0, B0, Math.min(Math.hypot(B0.x - A0.x, B0.y - A0.y) * 0.12, 60) * ((ti + k) % 2 ? 1 : -1)), lw); }
       const pl = routeCache[routeKey({ from: [a.lat, a.lng], to: [b.lat, b.lng], mode })];
       ctx.setLineDash(mode === 'tour' || mode === 'car' ? [1, lw * 3.2] : mode === 'train' || mode === 'transit' ? [lw * 4, lw * 2.4] : []);
       ctx.globalAlpha = .9;
@@ -3066,7 +3132,7 @@ function drawPoster(canvas, t, data, prefs, ground, credits) {
     // and the lines (sampled), so a name never sits on a route
     data.tracks.forEach(tr => tr.pts.forEach((pb, k) => { if (!k) return; const A = P(tr.pts[k - 1]), B = P(pb), n = Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / 14);
       for (let j = 1; j < n; j++) taken.push({ x: A.x + (B.x - A.x) * j / n - 3, y: A.y + (B.y - A.y) * j / n - 3, w: 6, h: 6 }); }));
-    (data.walks || []).forEach(w => w.pts.forEach((pb, k) => { if (!k) return; const A = P(w.pts[k - 1]), B = P(pb), n = Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / 14);
+    (data.walks || []).concat((data.rides || []).filter(r => rideDrawn.has(r.id))).forEach(w => w.pts.forEach((pb, k) => { if (!k) return; const A = P(w.pts[k - 1]), B = P(pb), n = Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / 14);
       for (let j = 0; j < n; j++) taken.push({ x: A.x + (B.x - A.x) * j / n - 3, y: A.y + (B.y - A.y) * j / n - 3, w: 6, h: 6 }); }));
     const free = r => r.x > 8 && r.x + r.w < W - 8 && r.y > mapRect.y - 10 && r.y + r.h < mapRect.y + mapRect.h &&
       !taken.some(o => r.x < o.x + o.w && r.x + r.w > o.x && r.y < o.y + o.h && r.y + r.h > o.y);
@@ -3249,10 +3315,12 @@ function recapKey(data, story) {
   if (data.walked >= 300) measures.push({ label: 'On foot', value: fmtLen(data.walked),
     note: data.measured ? [data.walkMin ? hm(data.walkMin) : '', data.steps ? Number(data.steps).toLocaleString('en-US') + ' steps' : ''].filter(Boolean).join(' · ') || 'walked' : 'between stops' });
   if (data.rode >= 2000) measures.push({ label: 'By road', value: fmtLen(data.rode), note: data.measured && data.rideMin ? hm(data.rideMin) : 'tours and rides' });
+  if (data.railed >= 1000) measures.push({ label: 'By train', value: fmtLen(data.railed), note: data.railMin ? hm(data.railMin) : 'on the rails' });
   if (data.wandered >= 20) measures.push({ label: 'Off the map', value: hrs(data.wandered), note: 'wandering' });
   const lingered = S.reduce((a, s) => a + (s.dwell || 0), 0);
   if (lingered >= 30) measures.push({ label: 'Lingered', value: hrs(lingered), note: `across ${all.length} place${all.length === 1 ? '' : 's'}` });
-  return { best, loved, measures, walked: !!(data.walks && data.walks.length) };
+  return { best, loved, measures, walked: !!(data.walks && data.walks.length),
+    train: data.railed > 0 };
 }
 /** An icon drawn from a photo, stored on the Log row as JSON: {"r": rotation, "p": [[path, stroke i|a|'', fill p|a|''], …]} on a 48-unit square. */
 function parseIcon(s) { if (!s) return null; try { const o = JSON.parse(s); return o && Array.isArray(o.p) ? o : null; } catch (e) { return null; } }
@@ -3274,7 +3342,7 @@ function drawKey(ctx, K, L, M, CW, y, story) {
   ctx.font = `400 ${fs}px ${PF}`;
   // a recorded walk gets its own entry, so the real footsteps read apart from the guessed lines between stops
   const items = [['best', 'unforgettable', 24], ['loved', 'loved', 16], ['time', 'time spent', 28], ['speck', 'errand', 10]]
-    .concat(K.walked ? [['walk', 'walked', 30]] : []).concat([['wander', 'wandered', 34]]);
+    .concat(K.walked ? [['walk', 'walked', 30]] : []).concat(K.train ? [['train', 'train', 34]] : []).concat([['wander', 'wandered', 34]]);
   const gap = 26, widths = items.map(([, t, g]) => g + 8 + ctx.measureText(t).width);
   let x = W - M - widths.reduce((a, b) => a + b, 0) - gap * (items.length - 1);
   ctx.strokeStyle = L.ink; ctx.globalAlpha = 0.24; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(M + kw + 18, y); ctx.lineTo(x - 18, y); ctx.stroke();
@@ -3285,6 +3353,7 @@ function drawKey(ctx, K, L, M, CW, y, story) {
     if (k === 'time') { ctx.strokeStyle = L.ink; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x + 4, y, 3.5, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(x + 19, y, 8, 0, 7); ctx.stroke(); }
     if (k === 'speck') { ctx.fillStyle = L.ink; ctx.globalAlpha = 0.6; ctx.beginPath(); ctx.arc(x + 5, y, 3, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
     if (k === 'wander') { ctx.strokeStyle = L.ink; wanderLeg(ctx, { x: x - 6, y }, { x: x + 60, y }, 2.2, 0, 0); }
+    if (k === 'train') { ctx.strokeStyle = L.ink; railLine(ctx, [{ x, y }, { x: x + 34, y }], 2.2); }
     if (k === 'walk') { ctx.strokeStyle = L.ink; ctx.lineWidth = 1.9; ctx.globalAlpha = .82; ctx.lineJoin = 'round'; ctx.beginPath();
       [[0, 2], [5, -3], [10, 1], [15, -4], [21, 0], [26, -2], [30, 2]].forEach(([dx, dy], j) => j ? ctx.lineTo(x + dx, y + dy) : ctx.moveTo(x + dx, y + dy)); ctx.stroke(); ctx.globalAlpha = 1; }
     ctx.fillStyle = L.ink; ctx.globalAlpha = 0.62; ctx.fillText(t, x + g + 8, y);
@@ -3324,12 +3393,12 @@ function drawKey(ctx, K, L, M, CW, y, story) {
   if (K.measures.length) {
     y += 26;
     ctx.strokeStyle = L.ink; ctx.globalAlpha = 0.24; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(M, y); ctx.lineTo(M + CW, y); ctx.stroke(); ctx.globalAlpha = 1;
-    const colW = CW / 4;
+    const colW = CW / Math.max(4, K.measures.length);
     K.measures.forEach((m, i) => {
       const cx = M + i * colW;
       ctx.fillStyle = L.ink; ctx.globalAlpha = 0.62; ctx.font = `400 ${story ? 20 : 19}px ${PF}`; ctx.fillText(m.label, cx, y + 32);
       ctx.globalAlpha = 1; ctx.font = `600 ${story ? 42 : 40}px ${PF}`; setSpacing(ctx, -0.8); ctx.fillText(m.value, cx, y + 74); setSpacing(ctx, 0);
-      ctx.globalAlpha = 0.62; ctx.font = `italic 400 ${story ? 18 : 17}px ${PF}`; ctx.fillText(m.note, cx, y + 99); ctx.globalAlpha = 1;
+      ctx.globalAlpha = 0.62; ctx.font = `italic 400 ${story ? 18 : 17}px ${PF}`; ctx.fillText(fitText(ctx, m.note, colW - 12), cx, y + 99); ctx.globalAlpha = 1;
     });
   }
 }
@@ -3764,12 +3833,34 @@ function wanderLeg(ctx, A, B, lw, seed, rA = 10) {
   ctx.lineTo(tx - ux * hs - nx * hs * 0.75, ty - uy * hs - ny * hs * 0.75); ctx.stroke();
   ctx.restore();
 }
+/** A railway, as old maps draw one: a thin line with short ticks across it. pts = canvas points. */
+function railLine(ctx, pts, lw) {
+  ctx.save(); ctx.setLineDash([]); ctx.lineWidth = lw * 0.7; ctx.lineCap = 'butt';
+  ctx.beginPath(); pts.forEach((q, j) => j ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.stroke();
+  const gap = lw * 4.2, half = lw * 1.5; let left = gap / 2;
+  ctx.beginPath();
+  for (let j = 1; j < pts.length; j++) {
+    const a = pts[j - 1], b = pts[j], len = Math.hypot(b.x - a.x, b.y - a.y); if (!len) continue;
+    const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
+    let s = left;
+    for (; s <= len; s += gap) { const x = a.x + ux * s, y = a.y + uy * s; ctx.moveTo(x - uy * half, y + ux * half); ctx.lineTo(x + uy * half, y - ux * half); }
+    left = s - len;
+  }
+  ctx.stroke(); ctx.restore();
+}
+/** The same gentle bow as the pen lines, as points (for railLine). */
+function bowPts(A, B, bow) {
+  const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1, cx = (A.x + B.x) / 2 - dy / len * bow, cy = (A.y + B.y) / 2 + dx / len * bow, out = [];
+  for (let j = 0; j <= 24; j++) { const u = j / 24, v = 1 - u; out.push({ x: v * v * A.x + 2 * v * u * cx + u * u * B.x, y: v * v * A.y + 2 * v * u * cy + u * u * B.y }); }
+  return out;
+}
 function drawTracks(ctx, tracks, P, L, lw, real) {
   ctx.strokeStyle = L.ink; ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   tracks.forEach((tr, ti) => tr.pts.forEach((b, k) => {
     if (!k) return;
     const a = tr.pts[k - 1], mode = b.mode || guessMode(a, b);
     if (b.wandered) return wanderLeg(ctx, P(a), P(b), lw, ti * 13 + k);
+    if (mode === 'train') { const A = P(a), B = P(b); ctx.globalAlpha = .9; return railLine(ctx, bowPts(A, B, Math.min(Math.hypot(B.x - A.x, B.y - A.y) * 0.12, 60) * ((ti + k) % 2 ? 1 : -1)), lw); }
     const pl = real ? routeCache[routeKey({ from: [a.lat, a.lng], to: [b.lat, b.lng], mode })] : null;
     ctx.setLineDash(mode === 'tour' || mode === 'car' ? [1, lw * 3.2] : mode === 'train' || mode === 'transit' ? [lw * 4, lw * 2.4] : []);
     ctx.globalAlpha = .9; ctx.beginPath();
@@ -4579,7 +4670,12 @@ function drawMap(t, layer) {
   if (nightStay && nightStay !== home) addHome(nightStay);
 
   if (ui.mapLayer === 'lived') {
-    ridesFor(t.id, d).forEach(k => addWalk(k, { color: C.fixed, weight: 3, dashArray: '7 6' }));
+    ridesFor(t.id, d).forEach(k => {
+      if (k.kind !== 'train') return addWalk(k, { color: C.fixed, weight: 3, dashArray: '7 6' });
+      // a railway as maps draw one: a solid line with light sleepers along it
+      addWalk(k, { color: C.fixed, weight: 5, opacity: 1 });
+      L.polyline(trackPts(k).map(q => [q.lat, q.lng]), { color: '#fff', weight: 2.4, dashArray: '8 8', lineCap: 'butt', interactive: false }).addTo(layer);
+    });
     tracksFor(t.id, d).forEach(k => addWalk(k));
     const seq = flatLogs(t.id, d);
     seq.forEach((l, k) => addNum(l, k + 1, l.parent_id ? C.tour : l.origin === 'found' ? C.found : C.place, 'log'));
@@ -4587,7 +4683,8 @@ function drawMap(t, layer) {
     if (st && st !== home) addHome(st);
     // legs the recorded walk already shows aren't drawn again
     const legSeq = (st ? [st, ...seq] : seq);
-    if (tracksFor(t.id, d).length) {
+    if (tracksFor(t.id, d).length || ridesFor(t.id, d).length) {
+      for (let k = 1; k < legSeq.length; k++) if ((legSeq[k].mode || '') !== 'walk' && rideBetween(t.id, d, legSeq[k - 1].time, legSeq[k].time)) legSeq[k] = { ...legSeq[k], _cut: true };
       for (let k = 1; k < legSeq.length; k++) if (inRecordedWalk(t.id, d, legSeq[k].time) && (legSeq[k].mode || 'walk') === 'walk') legSeq[k] = { ...legSeq[k], _cut: true };
       const parts = []; let cur = [];
       legSeq.forEach(x => { if (x._cut) { if (cur.length) parts.push(cur); cur = [x]; } else cur.push(x); });
@@ -4676,8 +4773,14 @@ function bindCommon() {
   $$('[data-move]').forEach(el => el.onclick = e => { e.stopPropagation(); moveIn(el.dataset.list, el.dataset.id, el.dataset.move); });
   $$('[data-addday]').forEach(el => el.onclick = () => openAddToDay(r.id, el.dataset.addday));
   $$('[data-mapday]').forEach(el => el.onclick = () => { ui.mapDay = el.dataset.mapday; ui.mapLayer = 'plan'; location.hash = `#/trip/${encodeURIComponent(r.id)}/map`; });
+  $$('[data-stampadd]').forEach(el => el.onclick = () => addStamp(tripById(r.id), el.dataset.stampadd));
+  $$('[data-stamp]').forEach(el => el.onclick = () => { const a = db.artifacts.find(x => x.id === el.dataset.stamp); if (a) openStamp(tripById(r.id), { day: a.day, art: a }); });
   $$('[data-night]').forEach(el => el.onclick = () => openNight(tripById(r.id), el.dataset.night));
   $$('[data-totals]').forEach(el => el.onclick = () => openTotals(tripById(r.id), el.dataset.totals));
+  $$('[data-ridekind]').forEach(el => el.onclick = e => {
+    e.stopPropagation(); const k = (db.tracks || []).find(x => x.id === el.dataset.ridekind); if (!k) return;
+    const kind = el.dataset.k; queue('updateTrack', { id: k.id, patch: { kind } }, () => { k.kind = kind; }); render();
+  });
   $$('[data-track]').forEach(el => el.onclick = e => { e.stopPropagation(); openTrack(el.dataset.track); });
   $$('[data-pauseadd]').forEach(el => el.onclick = e => {
     e.stopPropagation(); const [id, i] = el.dataset.pauseadd.split(':'); const k = (db.tracks || []).find(x => x.id === id); if (!k) return;
@@ -5147,7 +5250,8 @@ const blobs = (() => {
 const blobToB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(b); });
 const b64ToBlob = (b64, mime) => { const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: mime || '' }); };
 const artifactRow = p => ({ id: p.id, log_id: p.log_id, trip_id: p.trip || '', kind: p.kind, title: p.title || '', note: p.note || '',
-  file_id: p.hasFile ? 'pending' : '', mime: p.mime || '', duration: p.duration || '', seq: p.seq != null ? String(p.seq) : '', _pending: true });
+  file_id: p.hasFile ? 'pending' : '', mime: p.mime || '', duration: p.duration || '', seq: p.seq != null ? String(p.seq) : '',
+  day: p.day || '', lat: p.lat != null ? p.lat : '', lng: p.lng != null ? p.lng : '', look: p.look || '', _pending: true });
 const artifactsOf = (logId, kind) => db.artifacts.filter(a => a.log_id === logId && (!kind || a.kind === kind))
   .sort((a, b) => (+a.seq || 0) - (+b.seq || 0));
 
@@ -5203,7 +5307,202 @@ function dropArtifact(a) {
   // a save still waiting to go out never needs to go
   outbox = outbox.filter(o => !(o !== inFlight && o.action === 'upload' && o.payload.id === a.id));
   parked = parked.filter(o => !(o.action === 'upload' && o.payload.id === a.id));
-  blobs.del(a.id); artURLs.delete(a.id); saveLocal();
+  blobs.del(a.id); blobs.del('ink:' + a.id); artURLs.delete(a.id); inkURLs.delete(a.id); saveLocal();
+}
+
+/* ---------- Stamps (Dec 2026): the station and landmark stamps Tyler collects in Japan ----------
+   A photo of the inked stamp, kept as an Artifacts row of kind 'stamp' that belongs to a day (not a stop: stations rarely get
+   logged). The photo is what's saved; the ink is lifted off the paper on the phone, for the stamp book. */
+const stampsOf = tripId => db.artifacts.filter(a => a.kind === 'stamp' && a.trip_id === tripId)
+  .sort((a, b) => String(a.day).localeCompare(String(b.day)) || String(a.created || '9').localeCompare(String(b.created || '9')) || (+a.seq || 0) - (+b.seq || 0));
+/** Lift the ink: divide out the paper and its shadows, turn what's darker into ink on nothing, keep the one stamp nearest the middle
+    and crop to it. Null when no stamp stands out (then the photo is shown). */
+function liftInk(img, max = 640) {
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, k = Math.min(1, max / Math.max(iw, ih));
+  const w = Math.max(8, Math.round(iw * k)), h = Math.max(8, Math.round(ih * k)), c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h);
+  const im = g.getImageData(0, 0, w, h), px = im.data;
+  // the paper: the bright end of each patch, taken from its neighbours too (a patch can be all ink), then smoothed
+  const n = 14, cell = new Float32Array(n * n * 3);
+  for (let cy = 0; cy < n; cy++) for (let cx = 0; cx < n; cx++) {
+    const x0 = Math.floor(cx * w / n), x1 = Math.floor((cx + 1) * w / n), y0 = Math.floor(cy * h / n), y1 = Math.floor((cy + 1) * h / n);
+    for (let ch = 0; ch < 3; ch++) {
+      const hist = new Uint32Array(256); let m = 0;
+      for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) { hist[px[(y * w + x) * 4 + ch]]++; m++; }
+      let left = m * 0.15, v = 255; while (v > 0 && (left -= hist[v]) > 0) v--;
+      cell[(cy * n + cx) * 3 + ch] = v;
+    }
+  }
+  const pass = (src, f) => { const o = new Float32Array(src.length);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (let ch = 0; ch < 3; ch++) { const v = [];
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = x + i, Y = y + j; if (X >= 0 && Y >= 0 && X < n && Y < n) v.push(src[(Y * n + X) * 3 + ch]); }
+      o[(y * n + x) * 3 + ch] = f(v); } return o; };
+  const avg = v => v.reduce((a, b) => a + b, 0) / v.length;
+  const paper = pass(pass(pass(cell, v => Math.max(...v)), avg), avg);
+  // that little map of the paper, stretched smoothly back over the photo
+  const sm = document.createElement('canvas'); sm.width = sm.height = n; const sg = sm.getContext('2d'), si = sg.createImageData(n, n);
+  for (let k2 = 0; k2 < n * n; k2++) { for (let ch = 0; ch < 3; ch++) si.data[k2 * 4 + ch] = paper[k2 * 3 + ch]; si.data[k2 * 4 + 3] = 255; }
+  sg.putImageData(si, 0, 0);
+  const big = document.createElement('canvas'); big.width = w; big.height = h; const bg = big.getContext('2d', { willReadFrequently: true });
+  bg.imageSmoothingEnabled = true; bg.drawImage(sm, 0, 0, w, h); const pp = bg.getImageData(0, 0, w, h).data;
+  // how dark the ink is here, from the middle of the photo, so a pale stamp lifts as well as a strong one
+  const dark = new Float32Array(w * h), hist = new Uint32Array(101); let mid = 0;
+  for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o++) {
+    const i = o * 4, r = Math.min(1, px[i] / Math.max(24, pp[i]), px[i + 1] / Math.max(24, pp[i + 1]), px[i + 2] / Math.max(24, pp[i + 2]));
+    dark[o] = 1 - r;
+    if (x > w * .15 && x < w * .85 && y > h * .15 && y < h * .85) { hist[Math.round((1 - r) * 100)]++; mid++; }
+  }
+  let left = mid * 0.03, top = 100; while (top > 0 && (left -= hist[top]) > 0) top--;
+  top = Math.min(.85, top / 100);
+  if (top < .15) return null;
+  const lo = Math.max(.07, top * .26), hi = Math.max(lo + .06, top * .72);
+  const G = 64, mass = new Float32Array(G * G), alpha = new Uint8ClampedArray(w * h);
+  for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o++) {
+    let a = (dark[o] - lo) / (hi - lo); if (a <= 0) continue; a = a >= 1 ? 1 : a * a * (3 - 2 * a);
+    // the ink's own colour, without the paper showing through
+    const i = o * 4, deep = Math.max(a, .5);
+    for (let ch = 0; ch < 3; ch++) { const r = Math.min(1, px[i + ch] / Math.max(24, pp[i + ch])); px[i + ch] = Math.max(0, Math.min(1, 1 - (1 - r) / deep)) * 255; }
+    alpha[o] = a * 255;
+    if (a > .4) mass[Math.floor(y * G / h) * G + Math.floor(x * G / w)] += a;
+  }
+  // the marks, grouped: which one is the stamp? the biggest near the middle; whatever runs off the photo (a table edge) counts least
+  const need = Math.max(1, w * h / G / G * 0.05), on = new Uint8Array(G * G), id = new Int16Array(G * G), D = 1, all = [];
+  for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) if (mass[y * G + x] >= need) for (let j = -D; j <= D; j++) for (let i = -D; i <= D; i++) { const X = x + i, Y = y + j; if (X >= 0 && Y >= 0 && X < G && Y < G) on[Y * G + X] = 1; }
+  for (let s = 0; s < G * G; s++) {
+    if (!on[s] || id[s]) continue;
+    const b = { id: all.length + 1, m: 0, sx: 0, sy: 0, x0: G, y0: G, x1: 0, y1: 0, edge: 0 }, q = [s]; id[s] = b.id;
+    while (q.length) { const c0 = q.pop(), x = c0 % G, y = (c0 / G) | 0, m = mass[c0];
+      if (m >= need) { b.m += m; b.sx += m * x; b.sy += m * y; b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.y0 = Math.min(b.y0, y); b.y1 = Math.max(b.y1, y); if (!x || !y || x === G - 1 || y === G - 1) b.edge++; }
+      for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + i, Y = y + j, z = Y * G + X; if (X >= 0 && Y >= 0 && X < G && Y < G && on[z] && !id[z]) { id[z] = b.id; q.push(z); } } }
+    const off = b.m ? Math.hypot(b.sx / b.m / G - .5, b.sy / b.m / G - .5) : 1;
+    b.score = b.m * (1 - Math.min(.8, off * 1.4)) * (b.edge > 6 ? .05 : 1); all.push(b);
+  }
+  const best = all.slice().sort((a, b) => b.score - a.score)[0];
+  if (!best || best.m < w * h * 0.004 || best.edge > 24) return null;
+  // its loose parts: pictures and lettering inside the frame, or sizeable pieces right beside it
+  const keep = new Set([best.id]);
+  for (let grew = true; grew;) { grew = false; all.forEach(b => {
+    if (keep.has(b.id) || !b.m || b.edge > 6) return;
+    const gap = Math.max(best.x0 - b.x0, b.x1 - best.x1, best.y0 - b.y0, b.y1 - best.y1);
+    const apart = Math.max(best.x0 - b.x1, b.x0 - best.x1, best.y0 - b.y1, b.y0 - best.y1);
+    if (gap > 0 && !(apart <= 3 && b.m > best.m * .06)) return;
+    keep.add(b.id); grew = true; best.x0 = Math.min(best.x0, b.x0); best.x1 = Math.max(best.x1, b.x1); best.y0 = Math.min(best.y0, b.y0); best.y1 = Math.max(best.y1, b.y1);
+  }); }
+  if (best.x1 - best.x0 < 6 || best.y1 - best.y0 < 6) return null;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px[(y * w + x) * 4 + 3] = keep.has(id[Math.floor(y * G / h) * G + Math.floor(x * G / w)]) ? alpha[y * w + x] : 0;
+  g.putImageData(im, 0, 0);
+  const pad = 1.2, X0 = Math.max(0, (best.x0 - pad) * w / G), Y0 = Math.max(0, (best.y0 - pad) * h / G), X1 = Math.min(w, (best.x1 + 1 + pad) * w / G), Y1 = Math.min(h, (best.y1 + 1 + pad) * h / G);
+  const o = document.createElement('canvas'); o.width = Math.round(X1 - X0); o.height = Math.round(Y1 - Y0);
+  o.getContext('2d').drawImage(c, X0, Y0, X1 - X0, Y1 - Y0, 0, 0, o.width, o.height);
+  return o;
+}
+async function inkBlob(blob) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const c = liftInk(img); if (!c) return null;
+    return await new Promise(res => c.toBlob(res, 'image/png'));
+  } catch (e) { return null; } finally { URL.revokeObjectURL(url); }
+}
+/* A stamp's ink as an object URL (made once, kept on the phone), or null when only the photo will do. One at a time: a full book is many. */
+const inkURLs = new Map(); let inkQueue = Promise.resolve();
+function inkURL(a) {
+  if (inkURLs.has(a.id)) return inkURLs.get(a.id);
+  const pr = inkQueue.then(async () => {
+    let b = await blobs.get('ink:' + a.id);
+    if (!b) {
+      await artURL(a); const photo = await blobs.get(a.id);
+      if (!photo) { inkURLs.delete(a.id); return null; }
+      b = await inkBlob(photo); if (b) blobs.put('ink:' + a.id, b);
+    }
+    return b ? URL.createObjectURL(b) : null;
+  }).catch(() => null);
+  inkQueue = pr; inkURLs.set(a.id, pr);
+  return pr;
+}
+/** The stamp as shown: its ink, or the photo if you chose that (or the ink couldn't be lifted). */
+function hydrateStamps(root) {
+  $$('[data-stamp-img]:not([data-done])', root).forEach(async el => {
+    el.setAttribute('data-done', '1');
+    const a = db.artifacts.find(x => x.id === el.dataset.stampImg); if (!a) return;
+    const ink = a.look === 'photo' ? null : await inkURL(a), u = ink || await artURL(a);
+    el.classList.toggle('photo', !ink); if (u) el.src = u; else el.classList.add('art-missing');
+  });
+}
+new MutationObserver(() => hydrateStamps(document)).observe(document.documentElement, { childList: true, subtree: true });
+const stampTile = a => `<button class="stamp ${a._pending ? 'pending' : ''}" data-stamp="${esc(a.id)}"><span class="im"><img data-stamp-img="${esc(a.id)}" alt="${esc('Stamp' + (a.title ? ' from ' + a.title : ''))}"></span><span class="n">${esc(a.title || 'Where from?')}</span><span class="d">${esc(a.day ? fmtDay(a.day, false) : '')}</span></button>`;
+/** In the Log: the day's stamps, a way to add one, and the way to the book. */
+function stampsBlock(t, d) {
+  const all = stampsOf(t.id), today = all.filter(a => a.day === d);
+  if (d > logNow().day && !today.length) return '';
+  return `${today.length ? `<div class="stamp-strip">${today.map(stampTile).join('')}</div>` : ''}
+    <div style="display:flex;justify-content:center;gap:14px"><button class="linkbtn" data-stampadd="${esc(d)}">+ Stamp</button>${all.length ? `<button class="linkbtn" data-go="#/trip/${encodeURIComponent(t.id)}/stamps">Stamp book (${all.length})</button>` : ''}</div>`;
+}
+function stampBookView(t) {
+  const all = stampsOf(t.id), days = new Set(all.map(a => a.day)).size;
+  return `<header class="top"><button class="iconbtn" data-go="#/trip/${encodeURIComponent(t.id)}/log" aria-label="Back">${I.back}</button><h1>Stamp book</h1>${syncBadge()}</header>
+  <main><div class="stamp-page"><div class="h">${esc(t.name)}</div><div class="s">${all.length ? `${all.length} stamp${all.length === 1 ? '' : 's'}, ${days} day${days === 1 ? '' : 's'}` : 'Nothing stamped yet'}</div>
+    ${all.length ? `<div class="stamp-grid">${all.map(stampTile).join('')}</div>` : '<p class="s">Ink a stamp in your book, then take its photo here. Fill the frame with it, on plain paper.</p>'}</div>
+    <button class="btn" data-stampadd="${esc(logNow().day)}" style="margin-top:14px">Add a stamp</button></main>`;
+}
+/** Take the photo first (it has to follow the tap), then say where it's from. */
+async function addStamp(t, d) {
+  const [blob] = await pickPhotos(1); if (!blob) return;
+  openStamp(t, { day: d, blob });
+}
+function openStamp(t, { day, blob, art }) {
+  const a = art || null, isToday = day === logNow().day; let look = a ? a.look || '' : '', ink = null, photo = null, pos = null;
+  // where it might be from: today's last stops, then (standing there) the stations around you
+  const names = [...new Set([...topLogs(t.id, day)].reverse().filter(l => !isWander(l) && l.category !== 'Stay').map(l => l.title))].slice(0, 3);
+  openSheet(`
+    <h3>${a ? 'Stamp' : 'New stamp'}</h3>
+    <div class="stamp-big"><img id="st-img" alt="The stamp"></div>
+    <div class="seg" id="st-look"><button data-k="">Just the ink</button><button data-k="photo">The photo</button></div>
+    <div class="field"><label>Where’s it from?</label><input id="st-title" value="${esc(a ? a.title : '')}" placeholder="Chikuzen-Maebaru Station"></div>
+    <div class="ride-q" id="st-names" style="margin:-6px 0 12px;flex-wrap:wrap"></div>
+    ${a ? `<div class="field"><label>Day</label><select id="st-day">${dayOptions(t, a.day, '—')}</select></div>` : ''}
+    <div class="field"><label>Note</label><input id="st-note" value="${esc(a ? a.note : '')}" placeholder="Optional"></div>
+    <div class="btnrow">${a ? '<button class="btn danger" id="st-del">Remove</button>' : ''}<button class="btn" id="st-save">${a ? 'Save' : 'Keep it'}</button></div>
+  `, sh => {
+    const img = $('#st-img', sh), box = $('#st-names', sh);
+    const show = () => { const u = look !== 'photo' && ink ? ink : photo; if (u) img.src = u; img.classList.toggle('photo', u === photo);
+      $$('#st-look button', sh).forEach(b => b.classList.toggle('on', b.dataset.k === (look === 'photo' || !ink ? 'photo' : ''))); };
+    const chips = list => { if (!a) { box.innerHTML = list.map(x => `<button type="button">${esc(x)}</button>`).join(''); $$('button', box).forEach((b, i) => b.onclick = () => { $('#st-title', sh).value = list[i]; }); } };
+    chips(names);
+    $$('#st-look button', sh).forEach(b => b.onclick = () => { if (b.dataset.k === '' && !ink) { toast('Couldn’t pick the ink out of this photo. Try plain paper, with the stamp filling the frame'); return; } look = b.dataset.k; show(); });
+    (async () => {
+      if (a) { photo = await artURL(a); show(); ink = await inkURL(a); }
+      else { photo = URL.createObjectURL(blob); show(); const b = await inkBlob(blob); ink = b ? URL.createObjectURL(b) : null; }
+      show();
+    })();
+    if (!a && isToday && navigator.geolocation) navigator.geolocation.getCurrentPosition(async p => {
+      pos = { lat: p.coords.latitude, lng: p.coords.longitude };
+      if (!navigator.onLine || !(db.places || (cfg && cfg.demo))) return;
+      try {
+        const near = ((await api('nearby', { ...pos, radius: 800, only: 'stations' })) || []).filter(x => /station|stop|railway/i.test(x.category || '') || /station|駅/i.test(x.title || '')).map(x => x.title);
+        chips([...new Set([...near.slice(0, 3), ...names])].slice(0, 5));
+      } catch (e) {}
+    }, () => {}, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+    $('#st-save', sh).onclick = async () => {
+      const title = $('#st-title', sh).value.trim(), note = $('#st-note', sh).value.trim();
+      if (a) { const patch = { title, note, look, day: $('#st-day', sh).value || a.day }; const id = a.id, wait = parked.find(o => o.action === 'upload' && o.payload.id === id);
+        if (wait) Object.assign(wait.payload, patch);   // still on the phone, waiting for the script: change it there
+        const apply = () => { const o = db.artifacts.find(x => x.id === id); if (o) Object.assign(o, patch); };
+        if (wait) { apply(); saveLocal(); } else queue('updateArtifact', { id, patch }, apply); }
+      else {
+        const id = uid('ar'), payload = { id, log_id: '', trip: t.id, kind: 'stamp', title, note, look, day, mime: 'image/jpeg', seq: stampsOf(t.id).filter(x => x.day === day).length, hasFile: true };
+        if (pos) Object.assign(payload, { lat: pos.lat.toFixed(5), lng: pos.lng.toFixed(5) });
+        await blobs.put(id, blob);
+        queue('upload', payload, () => db.artifacts.push(artifactRow(payload)));
+        toast(title ? 'Stamped: ' + title : 'Stamp kept');
+      }
+      closeSheet(); render();
+    };
+    const del = $('#st-del', sh);
+    if (del) del.onclick = () => {
+      closeSheet(); undoable('Removed that stamp', () => { db.artifacts = db.artifacts.filter(x => x.id !== a.id); }, () => dropArtifact(a));
+    };
+  });
 }
 
 /** Pick photos (camera or library on iPhone). Resolves to shrunk blobs. */
@@ -5325,7 +5624,9 @@ function openHere(tripId, d) {
   if (onTour) dayPlan.unshift(...childrenOf(tourIt.id).filter(c => !logged.has(c.id)));
   const prev = topLogs(tripId, d).slice(-1)[0];
   // "Got here by": the ride you said you were on, else how you got to the last stop — but not the tour bus once the tour is over
-  const defMode = (onTour ? 'tour' : '') || onWayFor(t, d) || (prev && prev.mode && !(prev.mode === 'tour' && !onTour) ? prev.mode : '') || 'walk';
+  const onWay = onWayFor(t, d), rail = db.log.filter(l => l.trip_id === tripId && /^(train|transit)$/.test(l.mode || '')).sort((a, b) => String(a.logged_at || '').localeCompare(String(b.logged_at || ''))).slice(-1)[0];
+  // on your way by public transport: the kind you picked last time (trains, once you've said train)
+  const defMode = (onTour ? 'tour' : '') || (onWay === 'transit' && rail ? rail.mode : onWay) || (prev && prev.mode && !(prev.mode === 'tour' && !onTour) ? prev.mode : '') || 'walk';
   let picked = null, pos = null, near = null, nearList = [], pin = null;
   let livePos = null;
   let earlier = !isToday;   // a stop you're adding after the fact: no "where you are now", and the time puts it in order
@@ -6167,10 +6468,25 @@ function demoData() {
       { id: 'ar_demo1', log_id: 'rl1', trip_id: 'tr_demo3', kind: 'photo', file_id: 'demo', mime: 'image/jpeg', seq: '0' },
       { id: 'ar_demo2', log_id: 'rl4', trip_id: 'tr_demo3', kind: 'souvenir', title: 'a Sibelius 5 programme', seq: '0' },
       { id: 'ar_demo3', log_id: 'rl6', trip_id: 'tr_demo3', kind: 'souvenir', title: 'lava salt', seq: '0' },
+      { id: 'ar_st1', log_id: '', trip_id: 'tr_demo1', kind: 'stamp', title: 'Asakusa Station', file_id: 'demo', mime: 'image/jpeg', seq: '0', day: d(-1) },
+      { id: 'ar_st2', log_id: '', trip_id: 'tr_demo1', kind: 'stamp', title: 'Nikko Station', file_id: 'demo', mime: 'image/jpeg', seq: '0', day: d(0) },
+      { id: 'ar_st3', log_id: '', trip_id: 'tr_demo1', kind: 'stamp', title: 'Ueno Station', file_id: 'demo', mime: 'image/jpeg', seq: '1', day: d(0) },
     ],
   };
 }
 
+/** A sample stamp, photographed badly on purpose: warm light, a shadow, the page's edge. */
+function demoStamp(g, id) {
+  const k = +id.slice(-1), ink = ['#b3262e', '#1f4e9c', '#1d6b4a'][k - 1] || '#333';
+  g.fillStyle = '#5d4633'; g.fillRect(0, 0, 640, 480); g.fillStyle = '#efe6d2'; g.fillRect(34, 0, 606, 480);
+  g.save(); g.translate(330, 236); g.rotate(-.06 + k * .03); g.strokeStyle = g.fillStyle = ink; g.lineWidth = 9; g.globalAlpha = .88;
+  g.beginPath(); if (k === 2) for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * Math.PI / 4; g.lineTo(Math.cos(a) * 165, Math.sin(a) * 165); } else g.arc(0, 0, 160, 0, 7); g.closePath(); g.stroke();
+  g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 138, 0, 7); g.stroke(); g.save(); g.beginPath(); g.arc(0, 0, 137, 0, 7); g.clip();
+  g.beginPath(); g.moveTo(-140, 40); g.lineTo(-60, -40); g.lineTo(-20, -5); g.lineTo(40, -80); g.lineTo(140, 40); g.fill();
+  for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(-140, 58 + i * 18); g.quadraticCurveTo(-70, 46 + i * 18, 0, 58 + i * 18); g.quadraticCurveTo(70, 70 + i * 18, 140, 58 + i * 18); g.stroke(); }
+  g.restore(); g.restore();
+  const sh = g.createLinearGradient(0, 0, 640, 480); sh.addColorStop(0, 'rgba(40,25,10,.38)'); sh.addColorStop(.6, 'rgba(40,25,10,.04)'); g.fillStyle = sh; g.fillRect(0, 0, 640, 480);
+}
 /** Sample recorded walks: a wiggly line through a few waypoints, like a real GPS trace. */
 function demoWalks(d) {
   const walk = (id, day, from, to, way, title, note, pauses = []) => {
@@ -6227,8 +6543,9 @@ function demoApi(action, p) {
     else if (action === 'track') resolve({ ...p.track, _pending: false });
     else if (action === 'updateTrack') { const k = (db.tracks || []).find(x => x.id === p.id); if (k) delete k._pending; resolve(k); }
     else if (action === 'deleteTrack') resolve({ id: p.id });
-    else if (action === 'file') {   // a made-up photo: dusk over the water
+    else if (action === 'file') {   // a made-up photo: dusk over the water (or a stamp in a notebook)
       const c = document.createElement('canvas'); c.width = 640; c.height = 480; const g = c.getContext('2d');
+      if (/^ar_st/.test(p.id)) { demoStamp(g, p.id); return resolve({ mime: 'image/jpeg', b64: c.toDataURL('image/jpeg', .85).split(',')[1] }); }
       const gr = g.createLinearGradient(0, 0, 0, 480); gr.addColorStop(0, '#2b3a55'); gr.addColorStop(.55, '#d9895b'); gr.addColorStop(.56, '#1f2b3a'); gr.addColorStop(1, '#101820');
       g.fillStyle = gr; g.fillRect(0, 0, 640, 480);
       resolve({ mime: 'image/jpeg', b64: c.toDataURL('image/jpeg', .8).split(',')[1] });
