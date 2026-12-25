@@ -40,6 +40,14 @@ Read this before changing anything. Keep it current when the structure changes.
 - **Covers**: `openCover` (pencil on the picture, or Change the picture on a Story): photo, framing, and which place's shape. Saved as a **Carousels row with id `cover:<trip id>`** (data = photo, pos, area), so no script change; `carouselsOf` leaves it out. Asked for because the automatic pick was his hot dogs.
 - Finished trips: Plan and Saved are out of the tabs, at the bottom of the Story under **put away**.
 
+## Today (Dec 25 2026, talked through with Tyler)
+
+- Why: mid-trip he wants two things, what could happen today and logging what he's doing, and he plans little. Plan and log were on different tabs, the header took a quarter of the screen, the Log's day strip started at the trip's first day, and every tool looked equally important. He logs from the I'm here shortcut on his Home Screen.
+- While a trip is on (`onNow`), tabs are **Today · Days · Map · Saved** and it opens on Today (`logContent(t, true)`; the `log` route with today's date shows the same). Any other day opens as the Log, from Days, with the strip scrolled to it. Not started: Days · Map · Saved (+ Log once something is logged). The header is one line; chapter chips only when there are chapters, + Chapter at the bottom of Days.
+- Order: Planned (if any), **Could do**, So far (map, paths, stops), tonight's stay, the night's line, + Stamp, **More** (On my way, wandering, the plan, how far, recordings, Timeline, carousel, poster). From 8pm So far comes first.
+- **Could do** (`couldDo`, `todayFrom`): saved places within 40 km, not been and not on a later day; must/want count as 5/2 km closer; closed ones folded away. Measured from the phone (Near me, or by itself when location is already allowed), else the last stop, else the stay. **Look around** (`lookFor`) opens Google Maps searches centred there, no API cost.
+- **Back at stay** (was "Back at hotel"; his word) always shows on a trip: it used to vanish with no booking. Nothing booked for tonight (after 2pm) → `openStay`: a nearby bed or a typed name, nights, "Still at …"; it saves a fixed Stay item (`add`, then `updateItem` for the place, so it's never merged with a saved place) and logs it. One tap saves at once, so the toast has Undo (`backAt`). `tonightRow` asks on Today too. Slides say `homeWord` (hostel, residency, home…).
+
 ## App structure (index.html)
 
 Trip header: the chapter chips + Days/Map/Saved/Log (`.trip-bar`) stick under the header while scrolling; `stickyBars()` measures both into `--top-h`/`--bar-h` so days scrolled into view land below them. Every sheet has a ✕ (`.sheet-x`, added in `openSheet`).

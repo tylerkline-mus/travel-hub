@@ -206,6 +206,31 @@ main { padding: 6px 16px 24px; max-width: 720px; margin: 0 auto; }
 .walk-row .body { display: flex; flex-direction: column; min-width: 0; }
 .walk-row .title { font-weight: 600; font-size: 15px; }
 .walk-row .meta { color: var(--muted); font-size: 13px; white-space: normal; }
+.trip-when { margin: 0 2px; font-size: 14px; color: var(--muted); }
+.today-h { font-family: var(--serif); font-size: 22px; font-weight: 300; margin: 22px 2px 8px; }
+.today-hr { display: flex; align-items: baseline; justify-content: space-between; }
+.today-none { margin: 4px 2px 12px; font-size: 15px; color: var(--muted); }
+.today-plan { border: 1px solid var(--line); border-radius: var(--r); background: var(--card); }
+.today-plan .stops { padding: 0 14px; }
+.could { padding: 11px 2px; border-top: 1px solid var(--line); cursor: pointer; }
+.could .title { font-size: 16px; font-weight: 500; }
+.could .meta { font-size: 13.5px; color: var(--muted); margin-top: 1px; }
+.could .meta b { color: var(--idea); font-weight: 600; }
+.could .say { font-size: 13.5px; margin-top: 3px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.look { display: flex; gap: 8px; align-items: center; overflow-x: auto; scrollbar-width: none; margin: 10px -16px 0; padding: 0 16px; }
+.look::-webkit-scrollbar { display: none; }
+.look span { flex: none; font-size: 13px; color: var(--muted); }
+.look a { flex: none; border: 1px solid var(--line); border-radius: var(--r); padding: 9px 13px; font-size: 14px; color: var(--ink); text-decoration: none; background: var(--card); }
+.tonight { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; margin: 18px 0 10px; padding: 13px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); color: var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.tonight.none { border-style: dashed; color: var(--muted); }
+.tonight svg { width: 17px; height: 17px; flex: none; }
+.today-more { margin-top: 18px; }
+.more-list button { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; width: 100%; padding: 13px 2px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.more-list span { font-size: 13px; color: var(--muted); }
+.nights { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; font-size: 15px; }
+.nights span { flex: 1; }
+.nights button { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); color: var(--ink); font-size: 20px; cursor: pointer; }
+.nights b { min-width: 24px; text-align: center; font-weight: 500; font-size: 18px; }
 .log-map { height: 230px; margin: 4px 0 6px; border: 1px solid var(--line); border-radius: var(--r); z-index: 0; isolation: isolate; cursor: pointer; background: var(--card); }
 .log-map .leaflet-control-attribution, .tk-map .leaflet-control-attribution { font-size: 9px; opacity: .7; }
 .map-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 2px 12px; font-size: 12px; color: var(--muted); }
@@ -2369,7 +2394,7 @@ const guessMode = (a, b) => meters(a, b) < 1800 ? 'walk' : 'transit';
  * ============================================================ */
 function route() {
   const h = location.hash.replace(/^#\/?/, '').split('/');
-  if (h[0] === 'trip' && h[1]) return { name: 'trip', id: decodeURIComponent(h[1]), sub: h[2] || (isPast(tripById(decodeURIComponent(h[1]))) ? 'story' : 'days'), arg: h[3] ? decodeURIComponent(h[3]) : '' };
+  if (h[0] === 'trip' && h[1]) return { name: 'trip', id: decodeURIComponent(h[1]), sub: h[2] || (isPast(tripById(decodeURIComponent(h[1]))) ? 'story' : onNow(tripById(decodeURIComponent(h[1]))) ? 'today' : 'days'), arg: h[3] ? decodeURIComponent(h[3]) : '' };
   if (h[0] === 'someday') return { name: 'someday' };
   if (h[0] === 'range') return { name: 'range' };
   return { name: 'trips' };
@@ -2433,8 +2458,10 @@ function render() {
   bindCommon();
   stickyBars();
   if (r.name === 'trip' && r.sub === 'map') initMap(r.id);
-  if (r.name !== 'trip' || r.sub === 'log' || logMap) initLogMap(tripById(r.id));
+  if (r.name !== 'trip' || r.sub === 'log' || r.sub === 'today' || logMap) initLogMap(tripById(r.id));
   if (r.name === 'trip' && r.sub === 'recap') initRecap(r.id);
+  const onDay = $('.filters .on[data-logday]'); if (onDay) onDay.parentNode.scrollLeft = onDay.offsetLeft - onDay.parentNode.offsetLeft - (onDay.parentNode.clientWidth - onDay.offsetWidth) / 2;
+  if (r.name === 'trip' && $('[data-findme]')) initToday();
   if (r.name === 'trip' && r.sub === 'story' && tripById(r.id)) initStory(tripById(r.id));
   if (r.name === 'trips') initLands();
   $$('[data-cover]').forEach(b => b.onclick = e => { e.stopPropagation(); openCover(tripById(b.dataset.cover)); });
@@ -2452,12 +2479,12 @@ function liveTrip() {
   return on(cur) ? cur : db.trips.find(on) || null;
 }
 function navView(active) {
-  const lt = cfg ? liveTrip() : null, st = lt ? stayForDay(lt.id, logNow().day) : null;
+  const lt = cfg ? liveTrip() : null;
   document.body.classList.toggle('live-dock', !!lt);
   // no On my way / Wandering here any more (Dec 2026): having to log leaving bothered Tyler, and the recording knows. Both are in the Log.
   const quick = lt ? `<div class="quick">
       <button class="go" data-act="qhere">I’m here</button>
-      ${st ? `<button data-act="qhome">${esc(homeLabel(st).replace('Back at the ', 'Back at '))}</button>` : ''}
+      <button data-act="qhome">Back at stay</button>
     </div>` : '';
   return `<nav class="tabs${lt ? ' live' : ''}">${quick}
     <button class="${active === 'trips' || active === 'trip' ? 'on' : ''}" data-go="#/">${I.trips}Trips</button>
@@ -2496,34 +2523,34 @@ function tripsView() {
 }
 
 /* ---------- Trip shell ---------- */
+const past0 = t => isPast(t) ? 'story' : 'days';
 function tripView(id, sub, arg) {
   const t = tripById(id);
   if (!t) return `<header class="top"><button class="iconbtn" data-go="#/">${I.back}</button><h1>Not found</h1></header><main><div class="empty">This trip isn’t in your Sheet anymore.</div></main>`;
   const st = tripStatus(t);
   const base = '#/trip/' + encodeURIComponent(t.id);
-  const past = isPast(t), tabs = past ? (sub === 'days' || sub === 'saved' ? [['story', '← Story'], ['days', 'The plan'], ['saved', 'Saved places']] : [['story', 'Story'], ['map', 'Map'], ['log', 'Log']]) : [['days', 'Days'], ['map', 'Map'], ['saved', 'Saved'], ['log', 'Log']];
+  const now = onNow(t); if (sub === 'today' && !now) sub = past0(t); if (now && sub === 'log' && currentLogDay(t) === logNow().day) sub = 'today';
+  const past = isPast(t), tabs = now ? [['today', 'Today'], ['days', 'Days'], ['map', 'Map'], ['saved', 'Saved']] : past ? (sub === 'days' || sub === 'saved' ? [['story', '← Story'], ['days', 'The plan'], ['saved', 'Saved places']] : [['story', 'Story'], ['map', 'Map'], ['log', 'Log']]) : [['days', 'Days'], ['map', 'Map'], ['saved', 'Saved'], ...(db.log.some(l => l.trip_id === t.id) ? [['log', 'Log']] : [])];
   // a finished trip's map opens on where you walked, not on what was planned
   if (past && sub === 'map' && !(ui.pastMap ||= {})[t.id]) { ui.pastMap[t.id] = 1; if (!ui.mapDay || ui.mapDay === 'all') { ui.mapDay = tracksOf(t.id).length ? 'paths' : 'all'; ui.mapLayer = 'lived'; } }
   const head = `<header class="top"><button class="iconbtn" data-go="#/" aria-label="Back">${I.back}</button><h1>${esc(t.name)}</h1>${syncBadge()}<button class="iconbtn" data-act="editTrip" data-id="${esc(t.id)}" aria-label="Edit trip">${I.edit}</button></header>`;
-  const tabbar = `<div class="subtabs">${tabs.map(([k, l]) => `<button class="${sub === k ? 'on' : ''}" data-go="${base}/${k}">${l}</button>`).join('')}</div>`;
+  const tabbar = `<div class="subtabs">${tabs.map(([k, l]) => `<button class="${sub === k || (now && sub === 'log' && k === 'days') ? 'on' : ''}" data-go="${base}/${k}">${l}</button>`).join('')}</div>`;
   if (sub === 'recap') return recapView(t);
   if (sub === 'carousel') return carouselView(t, arg);
   if (sub === 'stamps') return stampBookView(t);
   if (sub === 'map') {
     return head + `<div style="padding:0 16px">${chaptersOf(t.id).length ? chapterRow(t) : ''}${tabbar}</div><div id="mapwrap">${mapChips(t)}<div id="map"></div>${mapLayerToggle(t)}<div class="map-note" id="map-note" hidden></div></div>`;
   }
-  const meta = `<div class="trip-head"><div class="row">
-      <span class="chip">${esc(fmtRange(t.start, t.end))}</span><span class="chip ${st.cls}">${st.label}</span>
-      ${t.timezone ? `<span class="chip">${esc(t.timezone.split('/').pop().replace(/_/g, ' '))} time</span>` : ''}
-    </div></div>`;
+  const meta = now ? '' : `<p class="trip-when">${esc([fmtRange(t.start, t.end), st.label].filter(Boolean).join(' · '))}</p>`;
   if (sub === 'story') return head + `<main class="story"><div class="trip-bar">${tabbar}</div>${storyView(t)}</main>`;
   const onCh = activeChapter(t);
-  const bar = `<div class="trip-bar">${chapterRow(t, true)}${tabbar}</div>` +
+  const bar = `<div class="trip-bar">${chaptersOf(t.id).length ? chapterRow(t, true) : ''}${tabbar}</div>` +
     (onCh ? `<div class="chap-note" style="margin-top:0">${esc(fmtRange(onCh.start, onCh.end))} · places within ${esc(onCh.radius_km || 25)} km of where you stay</div>` : '');
   let body = '';
   if (sub === 'saved') body = savedContent(t);
+  else if (sub === 'today') body = logContent(t, true);
   else if (sub === 'log') body = logContent(t);
-  else body = daysContent(t);
+  else body = daysContent(t) + (chaptersOf(t.id).length ? '' : `<div style="text-align:center"><button class="linkbtn quiet" data-chapter-new="${esc(t.id)}">+ Chapter</button></div>`);
   return head + `<main>${meta}${bar}${body}</main>`;
 }
 
@@ -2998,13 +3025,118 @@ function wrapUpCard(t, d, toReview) {
     ${toReview ? `<button class="btn ghost small" data-act="review" style="margin-top:${left.length ? 10 : 2}px">${toReview} planned ${toReview === 1 ? 'place' : 'places'} didn’t get logged · Went, skip or move</button>` : ''}
   </div>`;
 }
+/* ============================================================
+ * Today (Dec 2026): what a trip opens on while you're on it. What could happen, then what has. The day's tools you rarely need sit
+ * under More. Any other day of the trip opens the same way as before, from Days.
+ * ============================================================ */
+const onNow = t => !!t && !isPast(t) && tripDays(t).includes(logNow().day);
+/** Where to measure from: you (if the phone said so in the last 20 minutes), else your last stop today, else where you sleep. */
+function todayFrom(t, d) {
+  if (ui.pos && ui.posAt && Date.now() - ui.posAt < 20 * 60000) return { lat: ui.pos.lat, lng: ui.pos.lng, say: 'near you' };
+  const l = topLogs(t.id, d).filter(x => !isWander(x) && hasCoords(x)).pop(); if (l) return { lat: +l.lat, lng: +l.lng, say: 'near ' + l.title };
+  const s = [stayForDay(t.id, d), stayForMorning(t.id, d)].find(x => x && hasCoords(x)); return s ? { lat: +s.lat, lng: +s.lng, say: 'near ' + s.title } : null;
+}
+function findMe(quiet) {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(p => { ui.pos = { lat: p.coords.latitude, lng: p.coords.longitude }; ui.posAt = Date.now(); ui.finding = false; render(); },
+    () => { ui.finding = false; if (!quiet) { toast('Couldn’t get your location'); render(); } }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 });
+}
+/** Saved places you could go to from here: not been, not on another day, within a day's reach. Closest first, with a nudge for musts. */
+function couldDo(t, d, from) {
+  if (!from) return [];
+  return topItemsFor(t.id).filter(i => i.kind === 'place' && i.status !== 'done' && i.status !== 'skipped' && !(i.day && i.day >= d) && hasCoords(i) && !CHORE_RX.test(i.category || ''))
+    .map(i => ({ i, m: meters(from, i), open: openNow(i, t.timezone) })).filter(x => x.m < 40000)
+    .sort((a, b) => a.m - (({ must: 5000, want: 2000 })[a.i.priority] || 0) - b.m + (({ must: 5000, want: 2000 })[b.i.priority] || 0));
+}
+function couldRow({ i, m, open }, dow) {
+  const h = open ? hoursOn(i, dow) : '';
+  return `<div class="could" data-item="${esc(i.id)}"><div class="body"><div class="title">${prioBadge(i)}${esc(i.title)}</div>
+    <div class="meta">${[esc(i.category || ''), fmtDist(m), open === true ? `<b>Open</b>${h ? ' ' + esc(h) : ''}` : open === false ? 'Closed now' : ''].filter(Boolean).join(' · ')}</div>${i.blurb || (i.summary && i.summary !== '-') ? `<div class="say">${esc(i.blurb || i.summary)}</div>` : ''}</div></div>`;
+}
+/** Google Maps, already looking for it around you. What you find comes back with Send to Trip. */
+function lookFor(t, from) {
+  if (!from) return '';
+  const jp = t.timezone === 'Asia/Tokyo';
+  return `<div class="look"><span>Look around</span>${[['Food', 'restaurants'], ['Coffee', 'coffee'], ['Sights', 'things to do'], jp ? ['Onsen', '温泉'] : ['Swim', 'swimming pool'], ['A bed', jp ? 'guesthouse' : 'hostel'], ['Groceries', 'supermarket']]
+    .map(([n, q]) => `<a href="https://www.google.com/maps/search/${encodeURIComponent(q)}/@${from.lat.toFixed(5)},${from.lng.toFixed(5)},15z" target="_blank" rel="noopener">${n}</a>`).join('')}</div>`;
+}
+function todayOptions(t, d) {
+  const from = todayFrom(t, d), dow = parseDate(d).getDay(), all = couldDo(t, d, from), shut = all.filter(x => x.open === false), good = all.filter(x => x.open !== false), n = ui.moreCould ? good.length : 5;
+  const ev = fixedEvents(t.id, d).filter(e => !(isStay(e.i) && !e.time)), stops = plannedStops(t.id, d).filter(s => s.status !== 'done' && s.status !== 'skipped');
+  return `${ev.length || stops.length ? `<h2 class="today-h">Planned</h2><div class="today-plan">${ev.map(evRow).join('')}${stops.length ? `<ol class="stops plan-list">${stops.map((s, k) => stopRow(s, k, 'day:' + d, stops.length, false, dow)).join('')}</ol>` : ''}</div>` : ''}
+    <div class="today-hr"><h2 class="today-h">Could do</h2><button class="linkbtn" data-findme>${ui.finding ? 'Finding you…' : from && from.say === 'near you' ? 'Near you ✓' : 'Near me'}</button></div>
+    ${good.slice(0, n).map(x => couldRow(x, dow)).join('')}
+    ${!all.length ? `<p class="today-none">${from ? `Nothing you’ve saved is ${esc(from.say)}.` : 'Tap Near me to see what’s close.'}</p>` : !good.length ? `<p class="today-none">Everything saved ${esc(from.say)} is closed right now.</p>` : ''}
+    ${good.length > n ? `<button class="linkbtn" data-morecould>${good.length - n} more</button>` : ''}
+    ${shut.length ? (ui.showShut ? shut.map(x => couldRow(x, dow)).join('') : `<button class="linkbtn quiet" data-shut>${shut.length} closed now</button>`) : ''}
+    ${lookFor(t, from)}`;
+}
+/** Where you sleep tonight, or a way to say so: on the road nothing is booked. */
+function tonightRow(t, d) {
+  const s = stayForNight(t.id, d);
+  if (s) return `<div class="tonight" data-item="${esc(s.id)}">${I.moon}<span>Tonight at <b>${esc(s.title)}</b></span></div>`;
+  return t.end && d >= t.end ? '' : `<button class="tonight none" data-staytonight="${esc(d)}">${I.moon}<span>Where are you staying tonight?</span></button>`;
+}
+
+const STAY_RX = /hotel|hostel|\binn\b|guest|lodging|ryokan|motel|camp|resort|bed|apartment|cottage|farm ?stay|capsule/i;
+/** Says where you're staying, for a night or several. back = you're there now, so log it too. */
+function openStay(t, d, back) {
+  const last = stayForNight(t.id, addDays(d, -1)); let nights = 1, pos = null, picked = null;
+  openSheet(`<h3>Where are you staying?</h3><p class="hint" style="margin-top:-4px">${esc(fmtDay(d))}${back ? '. Saves it and logs that you’re back.' : ''}</p>
+    ${last ? `<button class="btn ghost" id="sy-still" style="margin-bottom:14px">Still at ${esc(last.title)}</button>` : ''}
+    <div class="fill-row" style="border:0;padding:0"><div class="chips" id="sy-near" style="margin:0 0 12px"></div></div>
+    <div class="field"><label>Name</label><input id="sy-name" placeholder="Guesthouse, a friend’s place, a tent…" autocomplete="off"></div>
+    <div class="nights"><span>Nights</span><button id="sy-less" aria-label="One night fewer">−</button><b id="sy-n">1</b><button id="sy-more" aria-label="One night more">+</button></div>
+    <p class="hint" id="sy-where"></p><div class="btnrow"><button class="btn" id="sy-save">Save</button></div>`, sh => {
+    const name = $('#sy-name', sh), where = $('#sy-where', sh), say = () => { $('#sy-n', sh).textContent = nights; };
+    $('#sy-less', sh).onclick = () => { nights = Math.max(1, nights - 1); say(); }; $('#sy-more', sh).onclick = () => { nights = Math.min(60, nights + 1); say(); };
+    name.oninput = () => { picked = null; $$('#sy-near button', sh).forEach(b => b.classList.remove('on')); };
+    if (d === logNow().day && navigator.geolocation) { where.textContent = 'Finding where you are, for the map…'; navigator.geolocation.getCurrentPosition(async p => {
+      pos = { lat: p.coords.latitude, lng: p.coords.longitude }; if (!sh.isConnected) return; where.textContent = back ? 'Pinned where you are now.' : 'If you type a name, it’s only pinned here when you’re already there.';
+      let list = []; try { if (navigator.onLine && db.places) list = await api('nearby', { ...pos, radius: 200 }) || []; } catch (e) {}
+      if (sh.isConnected) $('#sy-near', sh).innerHTML = list.filter(x => STAY_RX.test(x.category + ' ' + x.title)).slice(0, 4).map((x, k) => `<button data-k="${k}">${esc(x.title)}</button>`).join('');
+      const beds = list.filter(x => STAY_RX.test(x.category + ' ' + x.title)); $$('#sy-near button', sh).forEach(b => b.onclick = () => { picked = beds[+b.dataset.k]; name.value = picked.title; $$('#sy-near button', sh).forEach(o => o.classList.toggle('on', o === b)); });
+    }, () => { where.textContent = 'Location is off, so it won’t be on the map until you add a Maps link.'; }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }); }
+    const done = st => { closeSheet(); if (back) backAt(t, d, st); else { render(); toast('Tonight at ' + st.title); } };
+    const st = $('#sy-still', sh); if (st) st.onclick = () => { const patch = { end_day: addDays(d, 1) }; queue('updateItem', { id: last.id, patch }, () => Object.assign(itemById(last.id), patch)); done(itemById(last.id)); };
+    $('#sy-save', sh).onclick = () => {
+      const title = name.value.trim(); if (!title) return name.focus();
+      const at = picked || (back ? pos : null), id = uid('it'), end_day = addDays(d, nights);
+      const patch = at ? { lat: at.lat, lng: at.lng, ...(picked ? { place_id: picked.place_id || '', address: picked.address || '', city: picked.city || '', maps_url: picked.maps_url || '' } : {}) } : null;
+      const row = { id, trip_id: t.id, kind: 'fixed', category: 'Stay', title, day: d, end_day, status: 'open', ...(patch || {}) };
+      // the place goes in as a second step, so it's never mistaken for one you'd already saved
+      queue('add', { id, kind: 'fixed', trip: t.id, title, category: 'Stay', day: d, end_day }, () => db.items.push(row));
+      if (patch) queue('updateItem', { id, patch }, () => { const o = itemById(id); if (o) Object.assign(o, patch); });
+      done(itemById(id) || row);
+    };
+  });
+}
+/** One tap: you're back. With Undo, since it saves straight away. */
+function backAt(t, d, st) {
+  const now = logNow(), last = topLogs(t.id, d).filter(l => !isWander(l)).pop();
+  if (last && last.item_id === st.id) { render(); return toast('Already back at ' + st.title); }
+  const had = new Set(db.log.map(l => l.id)); saveHome(t, d, st, now.time, true); const l = db.log.find(x => !had.has(x.id));
+  toast(`Back at ${st.title}, ${fmtTime(now.time)}`, { action: 'Undo', ms: 6000, onAction: () => {
+    if (!l) return; const n = outbox.length; outbox = outbox.filter(o => o === inFlight || !(o.action === 'addLog' && o.payload.id === l.id));
+    const gone = () => { db.log = db.log.filter(x => x.id !== l.id); };
+    if (outbox.length < n) { gone(); saveLocal(); render(); } else queue('deleteLog', { id: l.id }, gone);
+    toast('Taken back');
+  } });
+}
 /** What the lines on the day's map mean: only the kinds that are on it. */
 function mapKey(t, d) {
   const w = tracksFor(t.id, d), r = ridesFor(t.id, d), p = unloggedPauses(t, d).length;
   const on = [w.some(k => !isTl(k)) && ['own', 'Your recording', '--found'], w.some(isTl) && ['tl', 'Google’s guess', '--found'], r.length && ['ride', 'Ride', '--fixed'], p && ['o', 'You paused']].filter(Boolean);
   return on.length ? `<div class="map-key">${on.map(([c, n, v]) => `<span><i class="${c}"${v ? ` style="border-color:${cssVar(v)}"` : ''}></i>${n}</span>`).join('')}</div>` : '';
 }
-function logContent(t) {
+/** If this phone already lets the hub see where it is, Today sorts itself by distance without being asked. */
+let askedAt = 0;
+function initToday() {
+  if (Date.now() - Math.max(askedAt, ui.posAt || 0) < 10 * 60000 || !navigator.permissions) return; askedAt = Date.now();
+  navigator.permissions.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted') findMe(true); }).catch(() => {});
+}
+function logContent(t, live) {
+  if (live) ui.logDay[t.id] = logNow().day;
   const days = logDays(t);
   const d = currentLogDay(t);
   const idx = tripDays(t).indexOf(d);
@@ -3051,8 +3183,27 @@ function logContent(t) {
     </div>`;
   });
   if (!flow.length) list = `<div class="empty" style="padding:26px 10px"><div class="big">Nothing logged ${d === logNow().day ? 'yet today' : 'this day'}</div>Tap “I’m here” at each stop, or fill the day in tonight. Order matters more than times.</div>`;
+  if (live && !flow.length) list = '<p class="today-none">Nothing yet. Tap I’m here when you get somewhere.</p>';
   const wrap = wrapUpCard(t, d, toReview);
 
+  const map = tracksFor(t.id, d).length || ridesFor(t.id, d).length || all.some(hasCoords) ? `<div class="log-map" data-logmap="${esc(d)}"></div>${mapKey(t, d)}` : '';
+  if (live) {
+    const at = dayPlace(t, d), sun = at && sunTimes(d, at.lat, at.lng), late = timeCmp(logNow().time, '20:00') >= 0;
+    const could = todayOptions(t, d), fresh = newInbox(t.id).length;
+    const sofar = `<div class="today-hr"><h2 class="today-h">${all.length ? 'So far' : 'Today so far'}</h2>${tops.length > 1 && !reorder ? `<button class="linkbtn quiet" data-reorder="${key}">Reorder</button>` : reorder ? `<button class="linkbtn" data-reorder="${key}">Done</button>` : ''}</div>${map}${fillCard(t, d)}${list}`;
+    return `${matchesBanner(t)}<div class="log-head"><div class="d">${esc(fmtDay(d))}</div><div class="s">${tripStatus(t).cls === 'now' ? tripStatus(t).label : dayLabel(t, d)}${sun && !sun.polar ? ' · sunset ' + clockIn(sun.set, t.timezone) : ''}</div></div>
+      ${fresh ? `<div class="banner her"><div><b>${fresh} new</b> from your review link.</div><button class="btn small" data-go="#/trip/${encodeURIComponent(t.id)}/saved">See them</button></div>` : ''}
+      ${late ? sofar + wrap + nightCard(t, d) + tonightRow(t, d) : could + sofar + tonightRow(t, d) + nightCard(t, d)}
+      ${stampsBlock(t, d)}
+      ${late ? could : ''}
+      <details class="more-opts today-more" ${ui.moreOpen ? 'open' : ''}><summary>More</summary>
+        <div class="more-list"><button data-act="qonway">On my way<span>I’m leaving this stop now</span></button><button data-act="qwander">Out wandering<span>No particular place</span></button>
+          <button data-act="review">Go through the plan<span>${toReview ? toReview + ' not logged yet' : 'Went, skipped or moved'}</span></button>${outOfTimeOrder(tops) ? '<button data-act="timeorder">Put in time order</button>' : ''}</div>
+        ${totalsLine(t, d)}${walksBlock(t, d)}
+        <button class="btn ghost" data-go="#/trip/${encodeURIComponent(t.id)}/carousel" style="margin-top:14px">Make a carousel</button>
+        <button class="btn ghost" data-go="#/trip/${encodeURIComponent(t.id)}/recap" style="margin-top:8px">Make a poster</button>
+      </details>`;
+  }
   return `${chips}
     <div class="log-head"><div class="d">${esc(fmtDay(d))}</div><div class="s">${dayLabel(t, d)} · ${all.length} stop${all.length === 1 ? '' : 's'}${found ? ` · ${found} found` : ''}</div></div>
     ${docked ? '' : `<div class="log-actions">
@@ -3060,8 +3211,8 @@ function logContent(t) {
       <button class="btn ghost" data-act="wander">Out wandering</button>
     </div>`}
     ${docked ? '<div style="display:flex;justify-content:center;gap:14px;margin-top:4px"><button class="linkbtn quiet" data-act="qonway">On my way</button><button class="linkbtn quiet" data-act="qwander">Out wandering</button></div>' : ''}
-    ${homeStay && !docked ? `<div class="log-actions" style="margin-top:0"><button class="btn ghost" data-act="home">${esc(homeLabel(homeStay))}</button></div>` : ''}
-    ${tracksFor(t.id, d).length || ridesFor(t.id, d).length || all.some(hasCoords) ? `<div class="log-map" data-logmap="${esc(d)}"></div>${mapKey(t, d)}` : ''}
+    ${!docked && (homeStay || onNow(t)) ? '<div class="log-actions" style="margin-top:0"><button class="btn ghost" data-act="home">Back at stay</button></div>' : ''}
+    ${map}
     ${fillCard(t, d)}
     ${nightCard(t, d)}
     ${wrap || `<div style="text-align:center;margin:-2px 0 6px"><button class="linkbtn" data-act="review">Review plan${toReview ? ` (${toReview})` : ''}</button></div>`}
@@ -5576,7 +5727,7 @@ function carouselScene(t, c) {
   days.forEach(d => [stayForMorning(t.id, d), stayForNight(t.id, d)].forEach(st => { if (st && hasCoords(st) && (days.length > 1 || data.stops.some(s => s.key === st.id))) put(st.id, st, d, st); }));
   data.stops.forEach(s => { const st = stayIds.has(s.key) ? itemById(s.key) : null, p = put(s.key, s, s.day, st); p.dwell += s.dwell || 0; p.love = p.love || s.mark; p.best = p.best || s.best; });
   const one = days.length === 1;
-  const list = [...places.values()].map(p => ({ ...p, n: p.days.size, name: p.stay && one ? homeLabel(p.stay).replace(/^Back at the /, '') : shortPlace(p.title).replace(p.city && shortPlace(p.title) !== p.city ? new RegExp('\\s+' + p.city.replace(/[^\p{L}\p{N} ]/gu, '.') + '$') : /$^/, ''),
+  const list = [...places.values()].map(p => ({ ...p, n: p.days.size, name: p.stay && one ? homeWord(p.stay) : shortPlace(p.title).replace(p.city && shortPlace(p.title) !== p.city ? new RegExp('\\s+' + p.city.replace(/[^\p{L}\p{N} ]/gu, '.') + '$') : /$^/, ''),
     rank: (p.best ? 3 : 0) + (p.love ? 2 : 0) + (p.stay ? 3 : 0) + (p.days.size - 1) * .5 + (p.chore && !p.stay ? -4 : 0) })).sort((a, b) => b.rank - a.rank || b.dwell - a.dwell);
   // named without asking: everything on a single day; over more days the eight that mattered most in each part of the trip
   list.forEach((p, i) => { p.def = one ? i < 16 && !/airport/i.test(p.title) : p.rank >= 2 && list.slice(0, i).filter(q => q.def && meters(p, q) < 15000).length < 8; });
@@ -5911,7 +6062,7 @@ function drawSlide(ctx, t, c, s, opt = {}) {
       rows.forEach((r, i) => { const e = blocks[i].y + 4, n = y[i] - 11, p = sc.places.find(q => q.key === r.key) || r, home = p.stay;
         ctx.save(); ctx.strokeStyle = CINK; ctx.globalAlpha = .45; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(480, e); ctx.lineTo(506, e); ctx.lineTo(532, n); ctx.lineTo(548, n); ctx.stroke(); ctx.restore();
         const m = r.a % 1440, clock = c.unit === 'mi' ? fmtClock(`${Math.floor(m / 60)}:${m % 60}`).replace(' ', '') : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
-        czText(ctx, clock, 560, y[i], z - 1, { w: 300, max: 96 }); const name = c.names[r.key] != null ? c.names[r.key] : home ? homeLabel(home).toLowerCase() : placeName(c, p);
+        czText(ctx, clock, 560, y[i], z - 1, { w: 300, max: 96 }); const name = c.names[r.key] != null ? c.names[r.key] : home ? (homeWord(home) === 'home' ? 'back home' : 'back at the ' + homeWord(home)) : placeName(c, p);
         const b = czText(ctx, name, 668, y[i], z, { w: r.love ? 500 : home ? 300 : 400, max: 352 }); hits.push({ type: 'place', key: r.key, x: 560, y: b.y, w: b.x + b.w - 560, h: b.h }); });
     } else if (opt.edit) czText(ctx, 'No day here has two stops with a time', 72, 600, 34, { w: 300, c: CSOFT });
     word('line', 72, 1310, 28, { max: 936 });
@@ -6698,6 +6849,11 @@ function bindCommon() {
   });
   $$('[data-track]').forEach(el => el.onclick = e => { e.stopPropagation(); openTrack(el.dataset.track, +el.dataset.a, +el.dataset.b); });
   $$('[data-pause]').forEach(el => el.onclick = () => { const t = tripById(r.id), d = currentLogDay(t), a = +el.dataset.pause; openFill(t, d, unloggedPauses(t, d).concat(dayDots(t.id, d)).filter(x => x.a === a)); });
+  $$('[data-findme]').forEach(el => el.onclick = () => { ui.finding = true; render(); findMe(); });
+  $$('[data-morecould]').forEach(el => el.onclick = () => { ui.moreCould = true; render(); });
+  $$('[data-shut]').forEach(el => el.onclick = () => { ui.showShut = true; render(); });
+  $$('[data-staytonight]').forEach(el => el.onclick = () => openStay(tripById(r.id), el.dataset.staytonight, false));
+  $$('.today-more').forEach(el => el.ontoggle = () => { ui.moreOpen = el.open; });
   $$('[data-fill]').forEach(el => el.onclick = () => openFill(tripById(r.id), el.dataset.fill));
   $$('[data-gpx]').forEach(el => el.onchange = () => { const f = el.files && el.files[0]; el.value = ''; addTrackFile(tripById(r.id), el.dataset.gpx, f); });
   $$('[data-maplived]').forEach(el => el.onclick = () => { ui.mapDay = el.dataset.maplived; ui.mapLayer = 'lived'; location.hash = `#/trip/${encodeURIComponent(r.id)}/map`; });
@@ -7800,18 +7956,15 @@ function swapLogPlace(l, { item, place }) {
 }
 
 /** "Back at the hotel": one tap logs the stay itself (linked to the booking), so the day's line goes home. */
-function homeLabel(st) {
-  const c = String(st.category || '').toLowerCase();
-  return 'Back at the ' + (/airbnb|apartment|flat/.test(c) ? 'apartment' : /hostel/.test(c) ? 'hostel' : /stay|hotel|lodging/.test(c) ? 'hotel' : 'stay');
-}
+/** What to call it on a slide: the word that fits the place, never "hotel" for a residency. */
+function homeWord(st) { const c = (st.title || '') + ' ' + (st.category || ''); return (/hostel/i.test(c) ? 'hostel' : /hotel/i.test(c) ? 'hotel' : /residency/i.test(c) ? 'residency' : /ryokan/i.test(c) ? 'ryokan' : /guest ?house|gistihús/i.test(c) ? 'guesthouse' : /airbnb|apartment|flat/i.test(c) ? 'apartment' : 'home'); }
+const homeLabel = () => 'Back at stay';
 function logHome(t, d) {
-  const st = stayForDay(t.id, d); if (!st) return;
-  const now = logNow();
-  if (d !== now.day) return openHome(t, d, st);
-  const tops = topLogs(t.id, d).filter(l => !isWander(l)), last = tops[tops.length - 1];
-  if (last && last.item_id === st.id) { toast('Already back at ' + st.title); return; }
-  saveHome(t, d, st, now.time, true);
-  toast('Back at ' + st.title + ', ' + fmtTime(now.time));
+  const st = stayForDay(t.id, d), now = logNow();
+  if (d !== now.day) return st ? openHome(t, d, st) : openStay(t, d, false);
+  // checked out this morning and nothing booked for tonight: ask, unless it's still early
+  if (!st || (!stayForNight(t.id, d) && timeCmp(now.time, STAY_SWITCH) >= 0)) return openStay(t, d, true);
+  backAt(t, d, st);
 }
 function saveHome(t, d, st, time, live) {
   const tops = topLogs(t.id, d);
