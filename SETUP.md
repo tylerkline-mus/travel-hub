@@ -248,6 +248,7 @@ Good to know:
 - **The `id` column** is how the app knows which row is which. Don't change existing IDs. If you add a row by hand, give it any unique short ID (e.g. `it_hand01`) so the app can edit it later.
 - **Deleting a trip** sends its places back to Someday rather than deleting them.
 - **Recorded walks** are rows in the **Tracks** tab: the day, times, distance, minutes out (and moving), climb, and the path as an encoded polyline (the same format as the Routes tab). Rename one or add a note in the app; delete the row to remove it.
+- **Carousels** you make (Log → **Make a carousel**) are rows in the **Carousels** tab, so they're on any phone or computer you open the app on. Photos you add from your phone go to the trip's folder in Drive.
 - **Photos, sounds and souvenirs** you keep with a stop are rows in the **Artifacts** tab; the files themselves go to a **Travel Hub** folder in your Google Drive (one folder per trip), private to you. The app loads them back through the script and keeps a copy on the phone. The first time the script saves a file, Google asks for Drive permission — run **testDrive** once from the editor to get that out of the way. Deleting a stop sends its files to the Drive trash.
 
 ## Next steps (step 2)

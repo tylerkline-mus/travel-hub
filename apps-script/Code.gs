@@ -45,6 +45,8 @@ const SHEETS = {
            'distance_m', 'duration_min', 'moving_min', 'climb_m', 'points', 'polyline', 'note', 'created', 'updated',
            'kind',     // '' = a walk; cut out of a recording: 'train' | 'bus' | 'car', or 'ride' until you say which
            'stays'],   // pauses along the walk (4+ min within 50 m): JSON [[lat, lng, from, to], …], times in epoch seconds
+  // Carousels made in the app: the dates they cover and, as JSON, the slides and every choice (photos are ids in Artifacts).
+  Carousels: ['id', 'trip_id', 'title', 'start', 'end', 'data', 'created', 'updated'],
 };
 
 // What a review link (someone you shared a chapter with) may do. Nothing here edits or deletes your rows.
@@ -257,6 +259,7 @@ const ACTIONS = {
       reactions: hasTab('Reactions') ? readTable('Reactions') : [],
       inbox: hasTab('Inbox') ? readTable('Inbox') : [],
       tracks: hasTab('Tracks') ? readTable('Tracks') : undefined,   // missing = setup hasn't been run (the app keeps walks on the phone until then)
+      carousels: hasTab('Carousels') ? readTable('Carousels') : [],   // the tab is made on the first save
       places: !!PropertiesService.getScriptProperties().getProperty('PLACES_KEY'),
     };
   },
@@ -431,7 +434,7 @@ const ACTIONS = {
     const id = String(p.id || newId('ar'));
     const existing = findRow('Artifacts', id);
     if (existing) return existing.obj;
-    const kind = ['photo', 'sound', 'souvenir', 'stamp'].indexOf(p.kind) >= 0 ? p.kind : 'photo';
+    const kind = ['photo', 'sound', 'souvenir', 'stamp', 'poster'].indexOf(p.kind) >= 0 ? p.kind : 'photo';
     const log = p.log_id ? findRow('Log', p.log_id) : null;
     const tripId = String(p.trip || (log && log.obj.trip_id) || '');
     let fileId = '', mime = String(p.mime || '');
@@ -453,6 +456,22 @@ const ACTIONS = {
   },
 
   /** A kept file, read back privately through the script: { mime, b64 }. */
+  /** A carousel, new or changed (the whole row each time; an older copy arriving late never replaces a newer one). */
+  saveCarousel: function (p) {
+    const c = p.carousel || {};
+    if (!c.id || !c.trip_id) throw new Error('Nothing to save');
+    if (String(c.data || '').length > 49000) throw new Error('That carousel is too big for one cell');
+    if (!hasTab('Carousels')) setup();
+    return withLock(function () {
+      const f = findRow('Carousels', c.id);
+      if (!f) { appendObj('Carousels', c); return findRow('Carousels', c.id).obj; }
+      return String(f.obj.updated) > String(c.updated) ? f.obj : updateRow('Carousels', c.id, c);
+    });
+  },
+  deleteCarousel: function (p) {
+    if (hasTab('Carousels')) withLock(function () { deleteRow('Carousels', p.id); });
+    return { id: p.id };
+  },
   file: function (p) {
     const f = findRow('Artifacts', p.id);
     if (!f || !f.obj.file_id) throw new Error('No file for that');

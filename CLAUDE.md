@@ -27,6 +27,7 @@ Read this before changing anything. Keep it current when the structure changes.
 - **Reactions**: id, share_id, item_id, answer (plan | nearby | pass | later), created, updated
 - **Tracks**: id (`tk_…` a recording, `tl_…` Google Timeline), trip_id, day, title, start, end (ISO), start_time, end_time (trip clock), timezone, distance_m, duration_min, moving_min, climb_m, points, polyline (encoded, ≤ 600 pts), note, created, updated, kind ('' = walk; `train` | `bus` | `car`, `ride` = not said yet), stays (JSON `[[lat, lng, from, to], …]`, epoch seconds: pauses of 4+ min along the walk)
 - **Inbox**: id, share_id, trip_id, kind (place | link | ask | shot), text, title, note, category, city, address, lat, lng, place_id, maps_url, website, image, types, hours, status (new | boost | kept | dismissed | asked | reading | read), item_id, created, updated
+- **Carousels**: id, trip_id, title, start, end, data (JSON), created, updated
 - **Plan**: unused (legacy)
 
 **Reading the Sheet cheaply** (usage matters — Tyler is on Pro): the `hours` column is ~2 KB per row and dominates the Sheet. Never read whole tabs. Read only the columns needed, e.g. Items `A:H` + `P:V` + `Y:AB` (id…address, day…notes, end_day…priority) — check the header row first since columns can shift.
@@ -141,7 +142,20 @@ Sample mode runs fully offline. Test with Playwright at 390×844 @2x: route `cdn
 - Saved as ordinary **Tracks** rows with ids `tl_<start in base 36>` (`isTl`), so Log, Lived map, Paths, pauses (Fill in my day) and posters all use them; drawn fainter, corners rounded in `trackPts` (drawing only). `liveTracks()` hides a Timeline row wherever a recording overlaps > 40% of it, so a GPX added later wins by itself: use it, not `db.tracks`, for anything that measures or draws.
 - Ways in: the walk shortcut (`track` sees JSON → `timelineIn`: the trip you're on, else the last one ended, or `trip`), or Log → **Fill gaps from Google Timeline** (`openTimeline`: days with ticks, any trip, file stays on the phone). Removed rows are remembered (`TL_SKIP` script property, `th_tl_skip` on the phone). `tracks` saves many at once (`saveTimeline`); `bootstrap` returns `timeline: true` when the script has it, else the app sends rows one by one through `track`, which the older script also accepts.
 - **Health**: action `health` (`text` = lines of "date time value"; whole numbers = steps, decimals = distance; miles or km worked out from metres per step) merges `steps` / `walk_m` into the day's totals row and keeps the ride numbers. App: How far card → **Paste many days from Health** (`openHealth`). Shortcut: SETUP §7e. Shortcuts groups days by the phone's current timezone. A day with Health but no typed riding still counts recorded rides (`roadSeen` in `dayFar`). If any day lacks a walking time, the poster leaves the total time out.
-- Next: the **Worn** carousels (his photo as the land, walks worn through to white paper; Jost, lots of white; cover, map with names, days, a habit when the data shows one), designed Dec 25 2026 on a canvas outside this repo, not in the app yet.
+- The Worn carousels are in the app now, see Carousels.
+
+## Carousels (Dec 25 2026, Tyler asked)
+
+- The **Worn** look, his favourite: his photograph fills the shape of the land, the sea is bare paper, and where he walked the photo is worn through to white. Jost, thin, lots of white; the shoreline is the only map. He wanted to change things himself without asking Claude, so the hub makes a first draft from the Log and **everything on a slide is changed by touching it**.
+- Routes `#/trip/:id/carousel` (list) and `…/carousel/:cid` (editor, no bottom nav). Button at the bottom of the Log. `render()` leaves the editor's screen alone while it's open (like the map) and only refreshes the sync badge.
+- Data: one row per carousel in the Sheet's **Carousels** tab (id, trip_id, title, start, end, data = JSON, created, updated); the tab is made on the first save (`saveCarousel` / `deleteCarousel`). Shape in the comment above `CW`. Hiding, renaming and rounding apply to the whole carousel; photo, crop, map view and words belong to a slide. Saves wait 1.5 s after the last change (`writeCarousel` / `czFlush`), newest `updated` wins. Old script: kept on the phone (parked) until `bootstrap` returns `carousels`.
+- Slides (`SLIDE_KINDS`, `drawSlide`, 1080×1350): Cover, Map, Days, Hours (one day), Just words. `slideWords` = the default words; `s.txt` = his.
+- `carouselScene`: days, `calmPaths` (erases indoor GPS circles, pulls repeat walks onto one line, smooths; each leg between logged stops by itself so paths reach the places), places (one per spot, `def` = shown without asking), areas (500 m cells seen on 2+ days, so one drive up the coast doesn't zoom out), distances (Health / typed totals first, else the straightened recording). Days with no recording draw their walking legs along known routes. `soft` = "Round off this bend" (smooths paths near a tap).
+- Shoreline: `czGround` → `loadOSM(box, 'shore')`, with a second Overpass server if the first is busy; `landArray` turns it into a mask, and leaves the land whole if most of where he walked would be in the sea. `wearArray` is the worn effect. Masks are cached (`maskFor`) so moving a photo is instant.
+- Photos: Artifacts rows of kind `poster` (no log_id, ≤2400 px); the picker also shows photos kept with stops. With none chosen, the best-rated stop's photo from those days.
+- No `ctx.filter` and no `ctx.letterSpacing` here (iPhone Safari): blurs and spacing are done by hand.
+- A recording that ran for days without a break can't be split by day from its row; the Days slide says so and asks him to add the .gpx again.
+- Next (part 2, app only): A habit (the pool, from `tripPauses`), A trip out, What the walking took, dragging labels.
 
 ## Adding a stop after the fact (Oct 2026, on the trip)
 

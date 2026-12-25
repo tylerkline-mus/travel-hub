@@ -423,6 +423,44 @@ nav.tabs.live > button { padding-top: 2px; padding-bottom: 2px; }
 .recap #rc-save { margin-top: 6px; margin-bottom: 20px; }
 .recap #rg-save { margin-top: 10px; margin-bottom: 20px; }
 .recap select#rg-when { width: 100%; }
+/* ---------- Carousels (the Worn look) ---------- */
+.cz-stage { max-width: 440px; margin: 8px auto 0; }
+.recap #cz { touch-action: pan-y; cursor: pointer; border-radius: 2px; background: #fff; }
+.recap #cz.moving { touch-action: none; cursor: grab; outline: 2px solid var(--accent); outline-offset: 3px; }
+.cz-bar { display: flex; align-items: center; gap: 6px; min-height: 48px; font-size: 13px; color: var(--muted); max-width: 440px; margin: 4px auto 0; }
+.cz-bar span { flex: 1; }
+.cz-bar button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px; min-width: 38px; height: 38px; padding: 0 11px; font-size: 14px; cursor: pointer; }
+.cz-bar button.done { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+.cz-tray { display: flex; gap: 10px; overflow-x: auto; margin: 0 -16px 10px; padding: 4px 16px 8px; -webkit-overflow-scrolling: touch; }
+.cz-th { flex: 0 0 72px; border: 0; background: none; padding: 0; cursor: pointer; color: var(--muted); font-size: 12px; }
+.cz-th canvas, .cz-th i { display: block; width: 72px; height: 90px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px var(--line); }
+.cz-th i { background: none; font: 400 26px/90px var(--serif); box-shadow: none; border: 1px dashed var(--muted); box-sizing: border-box; line-height: 86px; }
+.cz-th span { display: block; margin-top: 5px; white-space: nowrap; }
+.cz-th.on { color: var(--ink); font-weight: 600; }
+.cz-th.on canvas { box-shadow: 0 0 0 2px var(--accent); }
+.cz-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.cz-row > label { font-size: 13px; font-weight: 600; color: var(--muted); min-width: 46px; }
+.recap .cz-row .seg { flex: 1; margin: 0; }
+.cz-row select { flex: 1; min-width: 0; font-size: 16px; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+.cz-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.cz-btns .btn.small { flex: 1 1 auto; }
+.cz-btns .linkbtn { flex: 1; padding: 10px 4px; }
+.cz-btns .linkbtn:disabled { opacity: .35; }
+.cz-note:empty { display: none; }
+.cz-note { margin: 0 2px 12px; line-height: 1.45; }
+.cz-card { display: block; width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 13px 15px; margin-bottom: 10px; cursor: pointer; color: var(--ink); font-size: 16px; }
+.cz-card b { display: block; font-weight: 600; }
+.cz-card span { display: block; font-size: 13px; color: var(--muted); margin-top: 3px; line-height: 1.4; }
+.cz-tick { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+.cz-tick input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
+.cz-tick button { flex: 1; min-width: 0; text-align: left; border: 0; background: none; color: var(--ink); padding: 11px 0; font-size: 15px; cursor: pointer; }
+.cz-tick b { font-weight: 500; } .cz-tick small { display: block; color: var(--muted); font-size: 12px; }
+.cz-photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+.cz-photos button { border: 0; padding: 0; background: var(--line); border-radius: 8px; overflow: hidden; aspect-ratio: 1; cursor: pointer; }
+.cz-photos button.on { outline: 3px solid var(--accent); outline-offset: -3px; }
+.cz-photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cz-lines button { display: block; width: 100%; text-align: left; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px; padding: 9px 12px; margin-bottom: 6px; font-size: 14px; cursor: pointer; }
+#cz-save:disabled { opacity: .5; }
 .carousel { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 10px -16px 6px; padding: 6px 16px 12px; -webkit-overflow-scrolling: touch; }
 .carousel figure { flex: 0 0 66%; max-width: 320px; margin: 0; scroll-snap-align: center; }
 .carousel figure.story { flex-basis: 50%; max-width: 230px; }
@@ -534,7 +572,7 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch (e) {} },
 };
 
-const EMPTY_DB = () => ({ trips: [], items: [], plan: [], log: [], artifacts: [], chapters: [], shares: [], reactions: [], inbox: [], tracks: [], timeline: false, places: false });
+const EMPTY_DB = () => ({ trips: [], items: [], plan: [], log: [], artifacts: [], chapters: [], shares: [], reactions: [], inbox: [], tracks: [], carousels: [], timeline: false, places: false });
 let cfg = store.get('th_cfg', null);          // { url, token, sheetUrl, demo }
 let db = Object.assign(EMPTY_DB(), store.get('th_cache', {}));
 let outbox = store.get('th_outbox', []);
@@ -1677,7 +1715,7 @@ const pendingDeletes = [];
 function undoable(msg, removeLocal, commit) {
   // Remember only what this delete removes or changes, so Undo puts back just that
   // (restoring a whole snapshot could bring back other things deleted or synced in the meantime)
-  const LISTS = ['trips', 'items', 'log', 'artifacts', 'tracks'];
+  const LISTS = ['trips', 'items', 'log', 'artifacts', 'tracks', 'carousels'];
   const before = {};
   LISTS.forEach(k => { before[k] = new Map((db[k] || []).map(x => [x.id, JSON.stringify(x)])); });
   removeLocal();
@@ -1751,6 +1789,7 @@ function reconcile(action, data) {
   else if (action === 'dismissInbox') swap('inbox', data);
   else if (action === 'keepInbox') { if (data.item) swap('items', data.item); if (data.inbox) swap('inbox', data.inbox); }
   else if (action === 'upload' || action === 'updateArtifact') swap('artifacts', data);
+  else if (action === 'saveCarousel') { db.carousels ||= []; const mine = db.carousels.find(x => x.id === data.id); if (!mine || mine.updated <= data.updated) swap('carousels', data); }
   else if (action === 'tracks' && Array.isArray(data)) { db.tracks = (db.tracks || []).slice(); data.forEach(o => swap('tracks', { ...o })); }
   else if (action === 'track' || action === 'updateTrack') { db.tracks = (db.tracks || []).slice(); const o = { ...data }; delete o._duplicate; swap('tracks', o); }
   else if (action === 'addLog' || action === 'updateLog') {
@@ -1790,10 +1829,10 @@ async function flush() {
       reconcile(op.action, data);
       outbox.shift(); saveLocal();
     } catch (e) {
-      if (e.server && /Unknown action|Missing tab "Tracks"/.test(e.message) && (ARTIFACT_OPS.includes(op.action) || TRACK_OPS.includes(op.action))) {
+      if (e.server && /Unknown action|Missing tab "Tracks"/.test(e.message) && (ARTIFACT_OPS.includes(op.action) || TRACK_OPS.includes(op.action) || CAROUSEL_OPS.includes(op.action))) {
         // the script hasn't been updated yet: keep these until it is
         parked.push(op); outbox.shift(); saveLocal();
-        toast(TRACK_OPS.includes(op.action) ? 'Walks are kept on your phone until the script is updated' : 'Photos and sounds are kept on your phone until the script is updated');
+        toast(CAROUSEL_OPS.includes(op.action) ? 'Carousels are kept on this phone until the script is updated' : TRACK_OPS.includes(op.action) ? 'Walks are kept on your phone until the script is updated' : 'Photos and sounds are kept on your phone until the script is updated');
       }
       // The Sheet was busy (another save or a Google lookup held it): keep the change and try again, never drop it
       else if (e.server && /lock|timed? ?out|too many|try again|service|busy|exceeded/i.test(e.message)) { syncState = 'offline'; lastSyncError = 'Your Sheet was busy'; scheduleRetry(); break; }
@@ -1827,10 +1866,14 @@ async function pull() {
   if (outbox.length) return;
   try {
     const data = await api('bootstrap', { tz: phoneTz() });
+    const scriptKnowsCarousels = Array.isArray(data.carousels), myCarousels = db.carousels || [];
     const scriptKnowsArtifacts = Array.isArray(data.artifacts), scriptKnowsTracks = Array.isArray(data.tracks);
     db = Object.assign(EMPTY_DB(), data);
+    // carousels still being changed, or waiting for the updated script, stay as they are on this phone
+    if (!scriptKnowsCarousels) db.carousels = myCarousels;
+    else myCarousels.filter(x => x._pending).forEach(x => { db.carousels = db.carousels.filter(y => y.id !== x.id).concat(x); });
     // parked ops go back in the queue once the script knows them (photos and sounds; recorded walks)
-    const ready = o => TRACK_OPS.includes(o.action) ? scriptKnowsTracks : o.payload.kind === 'stamp' ? !!data.stamps : scriptKnowsArtifacts;
+    const ready = o => CAROUSEL_OPS.includes(o.action) ? scriptKnowsCarousels : TRACK_OPS.includes(o.action) ? scriptKnowsTracks : o.payload.kind === 'stamp' ? !!data.stamps : scriptKnowsArtifacts;
     if (parked.some(ready)) { outbox.push(...parked.filter(ready)); parked = parked.filter(o => !ready(o)); }
     outbox.concat(parked).filter(o => o.action === 'track').forEach(o => { if (!db.tracks.some(k => k.id === o.payload.track.id)) db.tracks.push({ ...o.payload.track, _pending: true }); });
     // anything not yet in the Sheet stays visible
@@ -1890,7 +1933,7 @@ const guessMode = (a, b) => meters(a, b) < 1800 ? 'walk' : 'transit';
  * ============================================================ */
 function route() {
   const h = location.hash.replace(/^#\/?/, '').split('/');
-  if (h[0] === 'trip' && h[1]) return { name: 'trip', id: decodeURIComponent(h[1]), sub: h[2] || 'days' };
+  if (h[0] === 'trip' && h[1]) return { name: 'trip', id: decodeURIComponent(h[1]), sub: h[2] || 'days', arg: h[3] ? decodeURIComponent(h[3]) : '' };
   if (h[0] === 'someday') return { name: 'someday' };
   if (h[0] === 'range') return { name: 'range' };
   return { name: 'trips' };
@@ -1932,21 +1975,30 @@ function render() {
     const sb = $('.top .sync'); if (sb) sb.outerHTML = syncBadge();
     return;
   }
+  // nor the carousel you're working on: keep the screen, and redraw only if what it draws from changed
+  if (r.name === 'trip' && r.sub === 'carousel' && r.arg && cz && cz.id === r.arg && cz.alive()) {
+    const sb = $('.top .sync'); if (sb) sb.outerHTML = syncBadge();
+    const t = tripById(r.id), k = t && JSON.stringify([db.log.length, (db.tracks || []).length, db.artifacts.length, (db.carousels || []).find(x => x.id === r.arg)?.updated]);
+    if (k !== cz.seen) { const first = !cz.seen; cz.seen = k; if (!first) cz.refresh(); }
+    return;
+  }
   if (map) { try { map.remove(); } catch (e) {} map = null; }
   document.body.classList.remove('mapmode');
   if (!cfg) { app.innerHTML = setupView(); bindSetup(); return; }
   let html = '';
-  if (r.name === 'trip') html = tripView(r.id, r.sub);
+  if (r.name === 'trip') html = tripView(r.id, r.sub, r.arg);
   else if (r.name === 'someday') html = somedayView();
   else if (r.name === 'range') html = rangeView();
   else html = tripsView();
-  html += navView(r.name === 'range' ? 'trips' : r.name);
+  const editing = r.sub === 'carousel' && !!r.arg;   // a carousel gets the whole screen
+  if (editing) document.body.classList.remove('live-dock'); else html += navView(r.name === 'range' ? 'trips' : r.name);
   app.innerHTML = html;
   bindCommon();
   stickyBars();
   if (r.name === 'trip' && r.sub === 'map') initMap(r.id);
   if (r.name === 'trip' && r.sub === 'recap') initRecap(r.id);
   if (r.name === 'range') initRange();
+  if (r.name === 'trip' && r.sub === 'carousel') initCarousel(r.id, r.arg);
   if (r.name === 'trip' && r.sub === 'days' && !render._scrolled) {
     const td = $('.day.today'); if (td) { render._scrolled = true; setTimeout(() => td.scrollIntoView({ block: 'start', behavior: 'instant' }), 0); }
   }
@@ -2001,7 +2053,7 @@ function tripsView() {
 }
 
 /* ---------- Trip shell ---------- */
-function tripView(id, sub) {
+function tripView(id, sub, arg) {
   const t = tripById(id);
   if (!t) return `<header class="top"><button class="iconbtn" data-go="#/">${I.back}</button><h1>Not found</h1></header><main><div class="empty">This trip isn’t in your Sheet anymore.</div></main>`;
   const st = tripStatus(t);
@@ -2010,6 +2062,7 @@ function tripView(id, sub) {
   const head = `<header class="top"><button class="iconbtn" data-go="#/" aria-label="Back">${I.back}</button><h1>${esc(t.name)}</h1>${syncBadge()}<button class="iconbtn" data-act="editTrip" data-id="${esc(t.id)}" aria-label="Edit trip">${I.edit}</button></header>`;
   const tabbar = `<div class="subtabs">${tabs.map(([k, l]) => `<button class="${sub === k ? 'on' : ''}" data-go="${base}/${k}">${l}</button>`).join('')}</div>`;
   if (sub === 'recap') return recapView(t);
+  if (sub === 'carousel') return carouselView(t, arg);
   if (sub === 'stamps') return stampBookView(t);
   if (sub === 'map') {
     return head + `<div style="padding:0 16px">${chaptersOf(t.id).length ? chapterRow(t) : ''}${tabbar}</div><div id="mapwrap">${mapChips(t)}<div id="map"></div>${mapLayerToggle(t)}<div class="map-note" id="map-note" hidden></div></div>`;
@@ -2565,7 +2618,8 @@ function logContent(t) {
       ${tops.length > 1 ? `<button class="linkbtn" data-reorder="${key}">${reorder ? 'Done reordering' : 'Reorder'}</button>` : ''}
       ${all.length || tracksFor(t.id, d).length ? `<button class="linkbtn" data-maplived="${d}">See on map</button>` : ''}
     </div>
-    <button class="btn ghost" data-go="#/trip/${encodeURIComponent(t.id)}/recap" style="margin-top:22px">${db.log.some(l => l.trip_id === t.id) ? 'Make a poster of the trip' : 'Preview the trip poster'}</button>`;
+    <button class="btn ghost" data-go="#/trip/${encodeURIComponent(t.id)}/recap" style="margin-top:22px">${db.log.some(l => l.trip_id === t.id) ? 'Make a poster of the trip' : 'Preview the trip poster'}</button>
+    ${db.log.some(l => l.trip_id === t.id) ? `<button class="btn ghost" data-go="#/trip/${encodeURIComponent(t.id)}/carousel" style="margin-top:8px">Make a carousel</button>` : ''}`;
 }
 
 /* ============================================================
@@ -3012,12 +3066,16 @@ function overpassURL(b, scale, roads) {
     q.push(`way["natural"="coastline"]`, `node["place"~"^(city|town)$"]`);
     if (spanKm < 260) q.push(`way["waterway"="river"]["name"]`);
     if (roads) q.push(`way["highway"~"^(motorway|trunk)$"]`);
-  } else q.push(`node["place"="city"]`);
+  } else if (scale === 'shore') q.push(`way["natural"="coastline"]`, `way["natural"="water"]`, `relation["natural"="water"]`);   // carousels: only the shape of the land
+  else if (scale === 'shorefar') q.push(`way["natural"="coastline"]`);
+  else q.push(`node["place"="city"]`);
   const body = `[out:json][timeout:40];(${q.map(x => x + `(${bb})`).join(';')};);out geom qt;`;
   return 'https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(body);
 }
 async function loadOSM(b, scale, roads) {
-  const j = await cachedJSON(overpassURL(b, scale, roads), 45000);
+  const url = overpassURL(b, scale, roads);
+  let j = await cachedJSON(url, 45000);
+  if (!j && /^shore/.test(scale)) j = await cachedJSON(url.replace('overpass-api.de', 'overpass.kumi.systems'), 45000);   // the main server is often busy
   if (!j) return null;
   const lines = [], names = [];
   const RANK = { city: 5, town: 4, suburb: 3, quarter: 2, neighbourhood: 2, village: 1 };
@@ -4838,6 +4896,737 @@ function initRange() {
   fetchGround();
 }
 
+/* ============================================================
+ * Carousels (Dec 2026): the "Worn" look. Your photograph is the land, the sea is bare paper, and where you walked the
+ * photograph is worn through to white. Thin Jost type, lots of white, only the shoreline for bearings.
+ * The hub makes a first draft from the Log; everything on a slide is changed by touching it (words, places, paths, photo).
+ * One row per carousel in the Sheet's Carousels tab, the choices as JSON in `data`. Slides are drawn here, 1080 × 1350.
+ *   c = { id, trip_id, name, from, to, unit, at, photo, hide, show, names, subs, soft, slides: [{ id, k, photo, pos, look, view, area, day, txt }] }
+ * ============================================================ */
+const CW = 1080, CH = 1350, CINK = '#1a1a1a', CSOFT = '#5f5f5f';
+const CFONT = 'Jost, Futura, "Century Gothic", "Hiragino Sans", sans-serif';
+const CAROUSEL_OPS = ['saveCarousel', 'deleteCarousel'];
+const SLIDE_KINDS = { cover: 'Cover', map: 'Map', days: 'Days', hours: 'Hours', words: 'Just words' };
+const COVER_BOX = { x: 96, y: 120, w: 748, h: 900 }, MAP_BOX = { x: 84, y: 84, w: 912, h: 940 }, FULL_BOX = { x: 0, y: 0, w: CW, h: CH };
+const HOURS_BOX = { x: 72, y: 90, w: 400, h: 1150 }, WORDS_BOX = { x: 72, y: 72, w: 936, h: 800 };
+const photoBox = k => ({ cover: COVER_BOX, hours: HOURS_BOX, words: WORDS_BOX })[k] || FULL_BOX;
+const LOOKS = { cover: ['full', 'faded', 'none'], map: ['faded', 'none'], days: ['faded', 'none'], hours: ['full', 'none'], words: ['full', 'faded', 'none'] };
+const LOOK_DEF = { cover: 'full', map: 'faded', days: 'none', hours: 'full', words: 'none' };
+const lookOf = s => LOOKS[s.k].includes(s.look) ? s.look : LOOK_DEF[s.k];
+
+const carouselsOf = tripId => (db.carousels || []).filter(r => r.trip_id === tripId).sort((a, b) => String(b.created).localeCompare(String(a.created)));
+function readCarousel(row) {
+  let d = {}; try { d = JSON.parse(row.data || '{}'); } catch (e) {}
+  return Object.assign({ hide: {}, show: {}, names: {}, subs: {}, soft: [], slides: [], unit: distUnit() }, d, { id: row.id, trip_id: row.trip_id, name: row.title, from: row.start, to: row.end });
+}
+const NUM_ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+const NUM_TENS = ',,twenty,thirty,forty,fifty,sixty,seventy,eighty,ninety'.split(',');
+const spell = n => n < 20 ? NUM_ONES[n] : n < 100 ? NUM_TENS[Math.floor(n / 10)] + (n % 10 ? '-' + NUM_ONES[n % 10] : '') : String(n);
+const weekday = d => DOW_LONG[parseDate(d).getDay()];
+const czKm = (m, unit, one) => { const v = unit === 'mi' ? m / 1609.344 : m / 1000; return (one || v < 10 ? v.toFixed(1) : Math.round(v)) + ' ' + (unit === 'mi' ? 'mi' : 'km'); };
+
+/* ---- the data behind the slides ---- */
+/** Straighten a day's paths without losing where they went. GPS indoors wanders in little circles, and the same street walked
+    ten times comes out as ten lines: (1) erase small loops that come back to where they started, (2) pull repeat passes onto one
+    line, (3) smooth. Drawing only; distances come from Health when it's there. Runs are in metres: { id, day, legs: [[{x, y}]] } */
+function calmPaths(runs) {
+  const STEP = 8, D = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const dense = r => { const o = [r[0]]; for (let i = 1; i < r.length; i++) { const a = r[i - 1], b = r[i], n = Math.max(1, Math.ceil(D(a, b) / STEP)); for (let t = 1; t <= n; t++) o.push({ x: a.x + (b.x - a.x) * t / n, y: a.y + (b.y - a.y) * t / n }); } return o; };
+  const len = r => { let m = 0; for (let i = 1; i < r.length; i++) m += D(r[i], r[i - 1]); return m; };
+  const unloop = (p, R, close = 32) => {
+    const o = [], n = p.length; let i = 0;
+    while (i < n) {
+      o.push(p[i]);
+      let last = 0, mx = 0, atLast = 0;
+      for (let j = i + 1; j < n; j++) { const d = D(p[j], p[i]); if (d > R) break; if (d < close) { last = j - i; atLast = mx; } if (d > mx) mx = d; }
+      i += (last > close / STEP + 3 && atLast > close * .9) || last > 12 ? last : 1;
+      if (i >= n - 1) { if (i < n) o.push(p[n - 1]); break; }
+    }
+    return o;
+  };
+  const days = {}; runs.forEach(r => (days[r.day] ||= []).push(r));
+  Object.values(days).forEach(list => {
+    // a quiet day gets a gentler pass, so a short stroll never vanishes
+    for (const R of [85, 60, 40]) { list.forEach(r => { r.out = r.legs.map(l => unloop(unloop(dense(l), R), R)); }); if (list.reduce((m, r) => m + r.out.reduce((q, l) => q + len(l), 0), 0) > 350) break; }
+  });
+  const G = 7, key = (a, b) => a * 1000003 + b, S2 = 2 * 14 * 14;
+  for (let pass = 0; pass < 4; pass++) {
+    const grid = new Map();
+    runs.forEach(r => r.out.forEach((l, li) => { r.out[li] = dense(l); r.out[li].forEach(p => { const k = key(Math.floor(p.x / G), Math.floor(p.y / G)); const c = grid.get(k); if (c) { c[0] += p.x; c[1] += p.y; c[2]++; } else grid.set(k, [p.x, p.y, 1]); }); }));
+    runs.forEach(r => { r.out = r.out.map(l => l.map((p, i) => {
+      const ends = Math.min(1, Math.min(i, l.length - 1 - i) * STEP / 60);   // ease back onto the stop itself at both ends
+      if (!ends) return p;
+      const gx = Math.floor(p.x / G), gy = Math.floor(p.y / G); let X = 0, Y = 0, W = 0;
+      for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) { const c = grid.get(key(gx + a, gy + b)); if (!c) continue; const x = c[0] / c[2], y = c[1] / c[2], w = c[2] * Math.exp(-((x - p.x) ** 2 + (y - p.y) ** 2) / S2); X += x * w; Y += y * w; W += w; }
+      return W ? { x: p.x * (1 - ends) + X / W * ends, y: p.y * (1 - ends) + Y / W * ends } : p;
+    })); });
+  }
+  runs.forEach(r => { const whole = r.out.flatMap((l, i) => i ? l.slice(1) : l); r.pts = smoothRun(dense(whole), 2.4).filter((p, i, a) => i % 2 === 0 || i === a.length - 1); r.m = len(r.pts); });
+  return runs;
+}
+/** Gaussian smoothing along a path (sigma in points). weight(p) 0–1 keeps the original where it's 0. */
+function smoothRun(p, sigma, weight) {
+  const n = Math.ceil(sigma * 3), N = p.length; if (N < 4) return p;
+  const g = Array.from({ length: n + 1 }, (_, k) => Math.exp(-((k / sigma) ** 2) / 2));
+  return p.map((q, i) => {
+    const w = weight ? weight(q) : 1; if (!w || i === 0 || i === N - 1) return q;
+    let X = 0, Y = 0, W = 0;
+    for (let k = -n; k <= n; k++) { const s = p[Math.min(N - 1, Math.max(0, i + k))], h = g[Math.abs(k)]; X += s.x * h; Y += s.y * h; W += h; }
+    return { x: q.x * (1 - w) + X / W * w, y: q.y * (1 - w) + Y / W * w };
+  });
+}
+const shortPlace = s => String(s || '').split(/ \/| - | – |, /)[0].trim();
+let czMemo = { key: '', v: null }, czCalm = { key: '', v: null };
+/** Everything a carousel draws from: its days, cleaned paths, places, areas and distances. */
+function carouselScene(t, c) {
+  const mine = l => l.trip_id === t.id;
+  const newest = list => list.reduce((m, x) => String(x.updated || x.created || '') > m ? String(x.updated || x.created) : m, '');
+  const logs = db.log.filter(mine), tr = liveTracks().filter(mine);
+  const base = [t.id, c.from, c.to, logs.length, newest(logs), tr.map(k => k.id).join().length, newest(tr), Object.keys(routeCache).length].join('|');
+  const key = base + JSON.stringify([c.soft, c.at]);
+  if (czMemo.key === key) return czMemo.v;
+  const data = recapData(t, { kind: 'dates', from: c.from, to: c.to });
+  const days = []; for (let d = c.from, n = 0; d <= c.to && n < 400; d = addDays(d, 1), n++) days.push(d);
+  const inside = new Set(days);
+  if (czCalm.key !== base) {
+    const all = [...data.stops, ...data.walks.flatMap(w => w.pts)];
+    const o = all.length ? { lat: all.reduce((s, p) => s + p.lat, 0) / all.length, lng: all.reduce((s, p) => s + p.lng, 0) / all.length } : { lat: 0, lng: 0 };
+    const kx = 111320 * Math.cos(o.lat * Math.PI / 180), xy = p => ({ x: (p.lng - o.lng) * kx, y: -(p.lat - o.lat) * 111320 });
+    const raws = data.walks.filter(w => inside.has(w.day)).map(w => { const k = tr.find(x => x.id === w.id), [a, b] = spanOf(k); return { id: w.id, day: w.day, tl: w.tl, pts: w.pts, multi: b - a > 30 * 36e5 }; });
+    // a day with no recording: its walking legs, along the streets when the route is known
+    const has = new Set(raws.map(r => r.day)); raws.filter(r => r.multi).forEach(r => { const e = dayClockIn(Date.parse(tr.find(x => x.id === r.id).end), t.timezone); for (let d = r.day; e && d <= e.day; d = addDays(d, 1)) has.add(d); });
+    data.tracks.forEach(x => { if (has.has(x.day)) return; x.pts.forEach((b, k) => { const a = x.pts[k - 1]; if (!k || b.wandered || b.ride) return; const mode = b.mode || guessMode(a, b);
+      if (mode !== 'walk' || meters(a, b) > 6000 || meters(a, b) < 15) return;
+      const pl = routeCache[routeKey({ from: [a.lat, a.lng], to: [b.lat, b.lng], mode })];
+      raws.push({ id: `g_${x.day}_${k}`, day: x.day, guess: true, pts: pl ? [a, ...decodePolyline(pl).map(([lat, lng]) => ({ lat, lng })), b] : [a, b] }); }); });
+    // walk stop to stop: each leg is straightened by itself, so the path always reaches the places you logged
+    raws.forEach(r => {
+      const p = r.pts.map(xy), st = r.multi ? [] : data.stops.filter(s => s.day === r.day).map(xy), cuts = [];
+      if (r.guess) { r.legs = [p]; return; }
+      st.forEach(s => { let best = -1, bd = 70; p.forEach((q, i) => { const d = Math.hypot(q.x - s.x, q.y - s.y); if (d < bd) { bd = d; best = i; } }); if (best > 0 && best < p.length - 1) cuts.push([best, s]); });
+      const at = new Map(cuts); r.legs = []; let from = 0;
+      [...at.keys()].sort((a, b) => a - b).concat(p.length - 1).forEach(i => { const leg = p.slice(from, i + 1); if (at.has(from)) leg[0] = at.get(from); if (at.has(i)) leg[leg.length - 1] = at.get(i); if (leg.length > 1) r.legs.push(leg); from = i; });
+    });
+    const ok = raws.filter(r => r.legs.length); calmPaths(ok);
+    czCalm = { key: base, v: { o, kx, xy, runs: ok.filter(r => r.pts.length > 3 && r.m > 60) } };
+  }
+  const { o, kx, xy, runs } = czCalm.v, ll = p => ({ lat: o.lat - p.y / 111320, lng: o.lng + p.x / kx });
+  const softs = (c.soft || []).map(s => ({ ...xy(s), r: s.r, sigma: s.sigma }));
+  const paths = runs.map(r => {
+    let p = r.pts;
+    softs.forEach(s => { if (!p.some(q => Math.hypot(q.x - s.x, q.y - s.y) < s.r)) return;
+      p = smoothRun(p, s.sigma / 16, q => Math.min(1, Math.max(0, (s.r - Math.hypot(q.x - s.x, q.y - s.y)) / (s.r * .35)))); });
+    return { id: r.id, day: r.day, tl: r.tl, guess: r.guess, multi: r.multi, m: r.m, pts: p.map(ll) };
+  });
+  // places: one per spot, however many times you went
+  const places = new Map();
+  const put = (k, s, day, stay) => { let p = places.get(k); if (!p) places.set(k, p = { key: k, title: s.title, lat: +s.lat, lng: +s.lng, city: s.city || '', days: new Set(), dwell: 0, love: false, best: false, stay, chore: isChore(s) }); if (day) p.days.add(day); return p; };
+  const stayIds = new Set(topItemsFor(t.id).filter(isStay).map(i => i.id));
+  days.forEach(d => [stayForMorning(t.id, d), stayForNight(t.id, d)].forEach(st => { if (st && hasCoords(st) && (days.length > 1 || data.stops.some(s => s.key === st.id))) put(st.id, st, d, st); }));
+  data.stops.forEach(s => { const st = stayIds.has(s.key) ? itemById(s.key) : null, p = put(s.key, s, s.day, st); p.dwell += s.dwell || 0; p.love = p.love || s.mark; p.best = p.best || s.best; });
+  const one = days.length === 1;
+  const list = [...places.values()].map(p => ({ ...p, n: p.days.size, name: p.stay && one ? homeLabel(p.stay).replace(/^Back at the /, '') : shortPlace(p.title).replace(p.city && shortPlace(p.title) !== p.city ? new RegExp('\\s+' + p.city.replace(/[^\p{L}\p{N} ]/gu, '.') + '$') : /$^/, ''),
+    rank: (p.best ? 3 : 0) + (p.love ? 2 : 0) + (p.stay ? 3 : 0) + (p.days.size - 1) * .5 + (p.chore && !p.stay ? -4 : 0) })).sort((a, b) => b.rank - a.rank || b.dwell - a.dwell);
+  // named without asking: everything on a single day; over more days the eight that mattered most in each part of the trip
+  list.forEach((p, i) => { p.def = one ? i < 16 && !/airport/i.test(p.title) : p.rank >= 2 && list.slice(0, i).filter(q => q.def && meters(p, q) < 15000).length < 8; });
+  // areas: where you kept going back, so one long day up the coast doesn't zoom the map out
+  const CELL = 500, cells = new Map(), hit = (q, day) => { const k = Math.floor(q.x / CELL) + ',' + Math.floor(q.y / CELL); let e = cells.get(k); if (!e) cells.set(k, e = { x: Math.floor(q.x / CELL), y: Math.floor(q.y / CELL), days: new Set(), pts: [] }); e.days.add(day); e.pts.push(q); };
+  paths.forEach(p => p.pts.forEach((q, i) => { if (i % 3 === 0) hit(xy(q), p.day); })); list.forEach(p => p.days.forEach(d => hit(xy(p), d)));
+  const need = days.length > 4 ? 2 : 1; let hot = [...cells.values()].filter(e => e.days.size >= need); if (!hot.length) hot = [...cells.values()];
+  const left = new Set(hot), areas = [];
+  while (left.size) {
+    const seed = left.values().next().value, comp = [seed]; left.delete(seed);
+    for (let i = 0; i < comp.length; i++) left.forEach(e => { if (Math.max(Math.abs(e.x - comp[i].x), Math.abs(e.y - comp[i].y)) <= 3) { left.delete(e); comp.push(e); } });
+    const q = comp.flatMap(e => e.pts), B = { x0: Math.min(...q.map(p => p.x)), x1: Math.max(...q.map(p => p.x)), y0: Math.min(...q.map(p => p.y)), y1: Math.max(...q.map(p => p.y)) };
+    const G = 1000, near = need > 1 ? paths.map(p => p.pts.map(xy)).filter(r => r.every(p => p.x > B.x0 - G && p.x < B.x1 + G && p.y > B.y0 - G && p.y < B.y1 + G)).flat() : q;
+    const all = near.concat(q); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; all.forEach(p => { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); });
+    const padTo = (a, b, m) => b - a < m ? [(a + b - m) / 2, (a + b + m) / 2] : [a, b]; [x0, x1] = padTo(x0, x1, 500); [y0, y1] = padTo(y0, y1, 500);
+    const a = ll({ x: x0, y: y1 }), b = ll({ x: x1, y: y0 }), box = { s: a.lat, w: a.lng, n: b.lat, e: b.lng };
+    const cities = {}; list.forEach(p => { if (p.city && p.lat > box.s - .01 && p.lat < box.n + .01 && p.lng > box.w - .02 && p.lng < box.e + .02) cities[p.city] = (cities[p.city] || 0) + p.n; });
+    areas.push({ b: box, mid: { lat: (box.s + box.n) / 2, lng: (box.w + box.e) / 2 }, score: comp.reduce((s, e) => s + e.days.size, 0), name: (Object.entries(cities).sort((p, q) => q[1] - p[1])[0] || [''])[0] });
+  }
+  areas.sort((a, b) => b.score - a.score);
+  const named = {}; areas.forEach((a, i) => { a.name ||= i ? 'Somewhere else' : c.name; if (named[a.name]) a.name += ' ' + (++named[a.name]); else named[a.name] = 1; });
+  if (c.at && areas.length) { const i = areas.map((a, i) => [meters(a.mid, c.at), i]).sort((x, y) => x[0] - y[0])[0][1]; areas.unshift(...areas.splice(i, 1)); }
+  // how far each day: Health or typed totals first; else the straightened recordings
+  const dist = {}; let typed = 0;
+  days.forEach(d => { const x = dayTotals(t.id, d), rec = paths.filter(p => p.day === d && !p.multi && !p.guess).reduce((m, p) => m + p.m, 0); if (x && x.walk_m) { dist[d] = +x.walk_m; if (x.steps) typed++; } else if (rec) dist[d] = rec; });
+  const total = Object.values(dist).reduce((a, b) => a + b, 0);
+  const used = days.filter(d => dist[d] || paths.some(p => p.day === d) || list.some(p => !p.stay && p.days.has(d)));
+  const v = { key, data, days, used, one, paths, places: list, areas: areas.slice(0, 6), dist, total, health: typed > 0, multi: paths.filter(p => p.multi),
+    tl: paths.some(p => p.tl), rec: paths.some(p => !p.tl && !p.guess), guess: paths.some(p => p.guess) };
+  czMemo = { key, v }; return v;
+}
+/** The timed stops of one day, for Hours. */
+function dayHours(sc, d) {
+  const out = [];
+  sc.data.stops.filter(s => s.day === d && s.time && s.top).sort((a, b) => minsOf(a.time) - minsOf(b.time)).forEach(s => {
+    // your logged time is when you got there; what the GPS saw only says when you left
+    const a = minsOf(s.time), end = Math.max(a, (s.arr ? minsOf(s.arr) : a) + (s.dwell || 0)), last = out[out.length - 1];
+    if (last && last.key === s.key && a - last.b < 20) { last.b = Math.max(last.b, end); return; }
+    out.push({ key: s.key, a, b: end, love: s.mark, title: s.title });
+  });
+  return out;
+}
+const hoursDays = sc => sc.days.filter(d => dayHours(sc, d).length > 1);
+const placeShown = (c, p) => c.hide['p:' + p.key] ? false : c.show[p.key] ? true : p.def;
+const pathShown = (c, p) => !c.hide[p.id];
+const placeName = (c, p) => c.names[p.key] != null ? c.names[p.key] : p.name || shortPlace(p.title);
+
+/* ---- drawing ---- */
+function czFit(b, box, pad = .07) {
+  const mid = { lat: (b.s + b.n) / 2, lng: (b.w + b.e) / 2 }, k = Math.cos(mid.lat * Math.PI / 180);
+  return { ...mid, mpp: Math.max((b.e - b.w) * 111320 * k / (box.w * (1 - 2 * pad)), (b.n - b.s) * 111320 / (box.h * (1 - 2 * pad)), .4) };
+}
+function czProj(v, box) {
+  const k = Math.cos(v.lat * Math.PI / 180) * 111320 / v.mpp, j = 111320 / v.mpp, cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+  const f = p => ({ x: cx + (p.lng - v.lng) * k, y: cy - (p.lat - v.lat) * j });
+  f.metersPerPx = v.mpp; f.inv = (x, y) => ({ lng: v.lng + (x - cx) / k, lat: v.lat - (y - cy) / j });
+  return f;
+}
+const slideView = (sc, s) => s.view || (sc.areas.length ? czFit((sc.areas[s.area || 0] || sc.areas[0]).b, s.k === 'cover' ? COVER_BOX : MAP_BOX) : null);
+
+/* Shorelines: fetched once per area from OpenStreetMap, then kept on the phone with the poster's other ground. */
+let czGrounds = [], czGroundV = 0;
+function czGround(P, v, box) {
+  const a = P.inv(box.x, box.y), b = P.inv(box.x + box.w, box.y + box.h), need = { s: b.lat, n: a.lat, w: a.lng, e: b.lng };
+  const holds = g => g.box.s <= need.s && g.box.n >= need.n && g.box.w <= need.w && g.box.e >= need.e;
+  const got = czGrounds.filter(g => g.state !== 'fail' && holds(g)).sort((x, y) => (x.state === 'ok' ? 0 : 1) - (y.state === 'ok' ? 0 : 1) || (x.box.n - x.box.s) - (y.box.n - y.box.s))[0];
+  if (got) return got;
+  if (czGrounds.some(g => g.state === 'fail' && holds(g))) return null;
+  // enough room around it that the map and the cover share one fetch, and moving the map a little needs no other
+  const half = Math.max(b.lng - a.lng, (a.lat - b.lat) / Math.cos(v.lat * Math.PI / 180)) * .85, hl = half * Math.cos(v.lat * Math.PI / 180), r = x => Math.round(x * 100) / 100;
+  const g = { box: { s: r(v.lat - hl) - .01, n: r(v.lat + hl) + .01, w: r(v.lng - half) - .01, e: r(v.lng + half) + .01 }, state: 'loading' };
+  czGrounds.push(g);
+  const span = meters({ lat: g.box.s, lng: g.box.w }, { lat: g.box.n, lng: g.box.e });
+  Promise.all([loadWorld(), span > 600000 ? null : loadOSM(g.box, span < 70000 ? 'shore' : 'shorefar', false)]).then(([world, osm]) => {
+    g.state = osm || (span > 600000 && world) ? 'ok' : 'fail';
+    g.ground = { world, osm, osmBox: osm ? g.box : null }; g.country = !osm; czGroundV++; czChanged();
+  });
+  return g;
+}
+const retryShore = () => { czGrounds = czGrounds.filter(g => g.state === 'ok'); worldP = null; czChanged(); };
+
+let czNoiseT = null;
+/** Paper-ish noise, a 512 px tile: coarse, middle and fine grains added together. */
+function czNoise() {
+  if (czNoiseT) return czNoiseT;
+  const N = 512, out = new Float32Array(N * N); let seed = 4; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 - .5; };
+  [[3, .1], [9, .1], [1.4, .07]].forEach(([s, amp]) => {
+    const n = Math.round(N / s), g = Float32Array.from({ length: n * n }, rnd), L = Float32Array.from({ length: N * N });
+    let sum = 0;
+    for (let y = 0; y < N; y++) { const fy = y * n / N, y0 = Math.floor(fy), v = fy - y0, vv = v * v * (3 - 2 * v), y1 = (y0 + 1) % n;
+      for (let x = 0; x < N; x++) { const fx = x * n / N, x0 = Math.floor(fx), u = fx - x0, uu = u * u * (3 - 2 * u), x1 = (x0 + 1) % n;
+        const q = (g[y0 * n + x0] * (1 - uu) + g[y0 * n + x1] * uu) * (1 - vv) + (g[y1 * n + x0] * (1 - uu) + g[y1 * n + x1] * uu) * vv; L[y * N + x] = q; sum += q * q; } }
+    const k = amp / Math.sqrt(sum / (N * N)); for (let i = 0; i < out.length; i++) out[i] += L[i] * k;
+  });
+  return czNoiseT = out;
+}
+function czBlur(a, w, h, sigma) {
+  const n = Math.ceil(sigma * 2.5), g = []; let s = 0; for (let k = -n; k <= n; k++) { const v = Math.exp(-((k / sigma) ** 2) / 2); g.push(v); s += v; }
+  for (let k = 0; k < g.length; k++) g[k] /= s;
+  const b = new Float32Array(a.length), c = new Float32Array(a.length);
+  for (let y = 0; y < h; y++) { const o = y * w; for (let x = 0; x < w; x++) { let v = 0; for (let k = -n; k <= n; k++) { const q = x + k; v += a[o + (q < 0 ? 0 : q >= w ? w - 1 : q)] * g[k + n]; } b[o + x] = v; } }
+  for (let y = 0; y < h; y++) for (let k = -n; k <= n; k++) { const q = y + k, o = (q < 0 ? 0 : q >= h ? h - 1 : q) * w, r = y * w, m = g[k + n]; for (let x = 0; x < w; x++) c[r + x] += b[o + x] * m; }
+  return c;
+}
+const czCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const alphaCanvas = (a, w, h) => { const c = czCanvas(w, h), x = c.getContext('2d'), im = x.createImageData(w, h), d = im.data; for (let i = 0; i < a.length; i++) d[i * 4 + 3] = Math.max(0, Math.min(255, a[i] * 255)); x.putImageData(im, 0, 0); return c; };
+/** 1 on land, 0 on water, for a box of the slide. All land until the shoreline arrives. */
+function landArray(P1, v, box, been) {
+  const N = box.w * box.h, g = czGround(P1, v, box);
+  if (!g || g.state !== 'ok') return new Float32Array(N).fill(1);
+  const P0 = p => { const q = P1(p); return { x: q.x - box.x, y: q.y - box.y }; }; P0.inv = (x, y) => P1.inv(x + box.x, y + box.y);
+  const P = p => { const q = P0(p); return { x: q.x * 2, y: q.y * 2 }; }; P.inv = (x, y) => P0.inv(x / 2, y / 2); P.metersPerPx = P1.metersPerPx / 2;
+  const c = czCanvas(box.w, box.h), x = c.getContext('2d', { willReadFrequently: true });
+  x.fillStyle = '#000'; x.fillRect(0, 0, box.w, box.h); x.scale(.5, .5);   // drawn double and halved: the shared land painter works at half size
+  const a = P0.inv(0, 0), b = P0.inv(box.w, box.h), seen = q => q.e >= a.lng && q.w <= b.lng && q.n >= b.lat && q.s <= a.lat;
+  paintSurface(x, P, { x: 0, y: 0, w: box.w * 2, h: box.h * 2 }, g.ground, { paper: '#000000', land: 'rgba(255,255,255,1)', water: 'rgba(0,0,0,1)' }, g.country ? 'country' : 'city', g.ground.osm, null, seen);
+  const d = x.getImageData(0, 0, box.w, box.h).data, out = new Float32Array(N); for (let i = 0; i < N; i++) out[i] = d[i * 4] / 255;
+  // most of where you walked can't be in the sea: a coastline with a piece missing let the water in, so leave the land whole
+  const on = been.map(P1).map(q => [Math.round(q.x - box.x), Math.round(q.y - box.y)]).filter(([x, y]) => x >= 0 && y >= 0 && x < box.w && y < box.h);
+  if (on.length && on.filter(([x, y]) => out[y * box.w + x] < .5).length > on.length * .6) return out.fill(1);
+  return czBlur(out, box.w, box.h, .7);
+}
+/** How worn each spot is: every pass over it counts, and the edges crumble like paper. */
+function wearArray(runs, box, width) {
+  const c = czCanvas(box.w, box.h), x = c.getContext('2d', { willReadFrequently: true });
+  x.globalCompositeOperation = 'lighter'; x.strokeStyle = 'rgba(255,255,255,.25)'; x.lineWidth = width; x.lineJoin = 'round'; x.lineCap = 'butt';
+  runs.forEach(r => { for (let i = 0; i < r.length - 1; i += 50) { x.beginPath(); r.slice(i, i + 51).forEach((p, j) => j ? x.lineTo(p.x - box.x, p.y - box.y) : x.moveTo(p.x - box.x, p.y - box.y)); x.stroke(); } });
+  const d = x.getImageData(0, 0, box.w, box.h).data, N = box.w * box.h, a = new Float32Array(N); let any = false;
+  for (let i = 0; i < N; i++) if (d[i * 4 + 3]) { a[i] = d[i * 4 + 3] / 64; any = true; }
+  if (!any) return a;
+  const g = czBlur(a, box.w, box.h, 1.9), far = czBlur(a, box.w, box.h, 4), n = czNoise(), out = a;
+  for (let i = 0; i < N; i++) { const q = g[i]; if (q < .02) { out[i] = 0; continue; } const X = i % box.w, Y = (i - X) / box.w, r = n[(Y & 511) * 512 + (X & 511)];
+    out[i] = Math.max(0, Math.min(1, (q * (1 + r * .9) + r * .1 - .13) / .29)) * Math.min(1, .62 + .4 * far[i]); }
+  return out;
+}
+/** Blocks of photograph with worn edges (Hours, Just words). */
+function wornBlocks(rects, box) {
+  const m = new Float32Array(box.w * box.h);
+  rects.forEach(r => { for (let y = Math.max(0, Math.round(r.y - box.y)); y < Math.min(box.h, Math.round(r.y - box.y + r.h)); y++) for (let x = Math.max(0, Math.round(r.x - box.x)); x < Math.min(box.w, Math.round(r.x - box.x + r.w)); x++) m[y * box.w + x] = 1; });
+  const g = czBlur(m, box.w, box.h, 1.3), n = czNoise();
+  for (let i = 0; i < g.length; i++) { const X = i % box.w, Y = (i - X) / box.w, r = n[(Y & 511) * 512 + (X & 511)]; g[i] = Math.max(0, Math.min(1, (g[i] * (1 + r * .5) + r * .25 * m[i] - .38) / .24)); }
+  return g;
+}
+const czMasks = new Map();
+function maskFor(key, make) {   // the slow part, kept for the last few slides so moving a photo is instant
+  if (czMasks.has(key)) { const m = czMasks.get(key); czMasks.delete(key); czMasks.set(key, m); return m; }
+  const m = make(); czMasks.set(key, m); while (czMasks.size > 5) czMasks.delete(czMasks.keys().next().value);
+  return m;
+}
+const czImgs = new Map();
+/** A photo by its id: an Image, or null while it's on its way. */
+function czPhoto(id) {
+  if (!id) return null;
+  if (czImgs.has(id)) return czImgs.get(id).img;
+  const a = db.artifacts.find(x => x.id === id), e = { img: null }; if (!a) return null;
+  czImgs.set(id, e);
+  artURL(a).then(u => { if (!u) { e.fail = true; setTimeout(() => czImgs.delete(id), 8000); return; } const im = new Image(); im.onload = () => { e.img = im; czChanged(); }; im.onerror = () => { e.fail = true; }; im.src = u; });
+  return null;
+}
+const rateRank = l => ({ best: 0, loved: 1, liked: 2 })[l && ratingOf(l)] ?? 3;
+/** Photos kept with stops on these days, the ones from loved places first; then photos added for carousels. */
+function carouselPhotos(c) {
+  const logs = new Map(db.log.filter(l => l.trip_id === c.trip_id).map(l => [l.id, l]));
+  const trip = db.artifacts.filter(a => a.kind === 'photo' && a.trip_id === c.trip_id && logs.has(a.log_id)).map(a => ({ a, l: logs.get(a.log_id) }))
+    .map(x => ({ ...x, in: x.l.day >= c.from && x.l.day <= c.to })).sort((x, y) => y.in - x.in || rateRank(x.l) - rateRank(y.l) || String(x.l.day).localeCompare(y.l.day));
+  const added = db.artifacts.filter(a => a.trip_id === c.trip_id && (a.kind === 'poster' || (a.kind === 'photo' && !a.log_id)));
+  return { added: added.reverse(), trip };
+}
+const autoPhoto = (c, k) => { const p = carouselPhotos(c).trip.filter(x => x.in); return p.length ? p[(k === 'hours' ? 1 : 0) % p.length].a.id : ''; };
+const photoOf = (c, s) => s.photo || c.photo || autoPhoto(c, s.k);
+function putPhoto(ctx, img, box, pos) {
+  const p = Object.assign({ x: .5, y: .5, z: 1 }, pos), iw = img.naturalWidth, ih = img.naturalHeight, k = Math.max(box.w / iw, box.h / ih) * p.z;
+  ctx.drawImage(img, box.x - (iw * k - box.w) * p.x, box.y - (ih * k - box.h) * p.y, iw * k, ih * k);
+}
+/** The photograph through a mask (an alpha canvas the size of box), at a strength. No photo: a quiet stone tone. */
+function photoThrough(ctx, mask, box, img, pos, alpha, tone = '#cbc9c4') {
+  const c = czCanvas(box.w, box.h), x = c.getContext('2d');
+  if (img) putPhoto(x, img, { x: 0, y: 0, w: box.w, h: box.h }, pos); else { x.fillStyle = tone; x.fillRect(0, 0, box.w, box.h); }
+  if (mask) { x.globalCompositeOperation = 'destination-in'; x.drawImage(mask, 0, 0); }
+  ctx.save(); ctx.globalAlpha = alpha; ctx.drawImage(c, box.x, box.y); ctx.restore();
+}
+/** Text in the carousel's voice. Returns the box it fills. o: w weight, a align, ls spacing, c colour, max width (shrinks to fit), halo. */
+function czText(ctx, s, x, y, size, o = {}) {
+  s = String(s); const font = z => `${o.w || 400} ${z}px ${CFONT}`, ls = o.ls || 0;
+  ctx.save(); ctx.font = font(size); ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  const chars = ls ? [...s] : null, width = () => ls ? chars.reduce((m, c) => m + ctx.measureText(c).width + ls, -ls) : ctx.measureText(s).width;   // spacing by hand: not every phone's canvas can
+  let w = width(); if (o.max && w > o.max) { size = Math.max(14, size * o.max / w); ctx.font = font(size); w = width(); }
+  let X = o.a === 'end' ? x - w : o.a === 'middle' ? x - w / 2 : x; const box = { x: X, y: y - size * .78, w, h: size * 1.02 };
+  if (o.measure) { ctx.restore(); return box; }
+  const put = fn => { if (!ls) return ctx[fn](s, X, y); let q = X; chars.forEach(c => { ctx[fn](c, q, y); q += ctx.measureText(c).width + ls; }); };
+  if (o.halo) { ctx.strokeStyle = 'rgba(255,255,255,.72)'; ctx.lineWidth = 8; ctx.lineJoin = 'round'; put('strokeText'); }
+  ctx.fillStyle = o.c || CINK; put('fillText'); ctx.restore(); return box;
+}
+function strokeRun(ctx, r, width, alpha) { ctx.save(); ctx.strokeStyle = CINK; ctx.globalAlpha = alpha; ctx.lineWidth = width; ctx.lineJoin = ctx.lineCap = 'round'; ctx.beginPath(); r.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke(); ctx.restore(); }
+
+/** What a slide says before you change it. */
+function slideWords(t, c, sc, s) {
+  const n = sc.used.length, when = sc.one ? longRange(c.from, c.from) : longRange(c.from, c.to).replace(' – ', '–'), city = (sc.areas[s.area || 0] || {}).name || '';
+  const nd = `${spell(sc.days.length)} days · ${when}`, km = sc.total ? czKm(sc.total, c.unit, sc.one) + ' on foot' : '', loved = sc.places.some(p => p.love && placeShown(c, p)) && sc.places.some(p => !p.love && placeShown(c, p));
+  if (s.k === 'cover') return { title: c.name, line: sc.one ? [city && city !== c.name ? city : '', when].filter(Boolean).join(' · ') : nd };
+  if (s.k === 'map') return sc.one ? { title: c.name, line: [km, loved ? 'filled circles are the ones I loved' : ''].filter(Boolean).join(' · ') } : { title: 'the ground', line: 'darker where I went back' };
+  if (s.k === 'days') return { title: km || `${spell(n)} days`, line: nd, foot: [sc.tl && sc.rec ? 'Black: paths I recorded. Grey: paths from Google Timeline.' : sc.tl ? 'Paths from Google Timeline.' : '', sc.health ? 'Distances from Apple Health.' : ''].filter(Boolean).join(' ') };
+  if (s.k === 'hours') return { line: 'Photograph where I stopped, paper where I walked.' };
+  return { title: '', line: '' };
+}
+const wordOf = (def, s, k) => s.txt && s.txt[k] != null ? s.txt[k] : def[k] || '';
+
+/** Draw one slide. opt.edit shows prompts; opt.quick is the light version while you drag. Returns what can be tapped. */
+function drawSlide(ctx, t, c, s, opt = {}) {
+  const sc = carouselScene(t, c), hits = [], def = slideWords(t, c, sc, s), look = lookOf(s), img = look === 'none' ? null : czPhoto(photoOf(c, s));
+  const word = (k, x, y, size, o = {}) => { const v = wordOf(def, s, k); if (!v) return null; const b = czText(ctx, v, x, y, size, o); hits.push({ type: 'text', k, ...b }); return b; };
+  const credit = (x = 72) => czGrounds.some(g => g.state === 'ok') && czText(ctx, 'Shoreline © OpenStreetMap contributors', x, 1312, 18, { c: CSOFT });
+  const pathKey = JSON.stringify([sc.key, c.hide, czGroundV]);
+  ctx.save(); ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, CW, CH);
+  const v = s.k === 'cover' || s.k === 'map' ? slideView(sc, s) : null;
+  const paths = sc.paths.filter(p => pathShown(c, p)), places = sc.places.filter(p => placeShown(c, p));
+  const been = sc.places.concat(sc.paths.flatMap(p => p.pts.filter((_, i) => i % 6 === 0)));
+
+  if (s.k === 'cover') {
+    const B = COVER_BOX, alpha = look === 'faded' ? .36 : 1;
+    if (v) {
+      const P = czProj(v, B), runs = paths.map(p => ({ id: p.id, r: p.pts.map(P) }));
+      if (opt.quick) { photoThrough(ctx, null, B, img, s.pos, alpha * .8); ctx.save(); ctx.beginPath(); ctx.rect(B.x, B.y, B.w, B.h); ctx.clip(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.lineJoin = 'round'; runs.forEach(({ r }) => { ctx.beginPath(); r.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke(); }); ctx.restore(); }
+      else {
+        const mask = maskFor('cover' + JSON.stringify(v) + pathKey + JSON.stringify([c.show]), () => {
+          const land = landArray(P, v, B, been), worn = wearArray(runs.map(x => x.r), B, 3); for (let i = 0; i < land.length; i++) land[i] *= 1 - worn[i];
+          const m = alphaCanvas(land, B.w, B.h);
+          if (sc.one) { const x = m.getContext('2d'); x.globalCompositeOperation = 'destination-out'; places.forEach(p => { const q = P(p); x.beginPath(); x.arc(q.x - B.x, q.y - B.y, p.love ? 8 + Math.sqrt(Math.min(p.dwell, 240)) * 1.15 : 6, 0, 7); x.fill(); }); }
+          return m; });
+        photoThrough(ctx, mask, B, img, s.pos, alpha);
+      }
+      runs.forEach(x => hits.push({ type: 'path', id: x.id, r: x.r, P, clip: B }));
+    } else photoThrough(ctx, null, B, img, s.pos, alpha);
+    const title = wordOf(def, s, 'title');
+    if (title) { ctx.save(); ctx.translate(908, 124); ctx.rotate(Math.PI / 2); const b = czText(ctx, title, 0, 0, 62, { w: 200, ls: title.length > 18 ? 6 : 15, max: 1130 }); ctx.restore(); hits.push({ type: 'text', k: 'title', x: 908 - b.h * .3, y: 124, w: b.h * 1.1, h: b.w }); }
+    word('line', 96, 1070, 30, { max: 912 }); if (v) credit(96);
+  }
+
+  if (s.k === 'map') {
+    if (v) {
+      const P = czProj(v, MAP_BOX);
+      if (!opt.quick) { const land = maskFor('map' + JSON.stringify(v) + czGroundV, () => alphaCanvas(landArray(P, v, FULL_BOX, been), CW, CH)); photoThrough(ctx, land, FULL_BOX, img, s.pos, img ? .36 : 1, '#eeece8'); }
+      else if (img) photoThrough(ctx, null, FULL_BOX, img, s.pos, .3);
+      const L = czCanvas(CW, CH), x = L.getContext('2d'), grid = new Uint8Array(90 * 113), multi = !sc.one;
+      paths.forEach(p => { const r = p.pts.map(P); strokeRun(x, r, multi ? (p.tl || p.guess ? 3 : 5) : 4.2, multi ? (p.tl || p.guess ? .3 : .42) : .85); hits.push({ type: 'path', id: p.id, r, P });
+        r.forEach((q, i) => { const w = r[i - 1] || q, n = Math.min(400, Math.max(1, Math.ceil(Math.hypot(q.x - w.x, q.y - w.y) / 10))); for (let j = 0; j < n; j++) { const a = Math.floor((w.x + (q.x - w.x) * j / n) / 12), b = Math.floor((w.y + (q.y - w.y) * j / n) / 12); if (a >= 0 && b >= 0 && a < 90 && b < 113) grid[b * 90 + a] = 1; } }); });
+      const g = x.createLinearGradient(0, 1036, 0, 1076); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, '#000'); x.globalCompositeOperation = 'destination-out'; x.fillStyle = g; x.fillRect(0, 1036, CW, CH - 1036);
+      ctx.drawImage(L, 0, 0);
+      const dots = places.map(p => ({ p, ...P(p), r: sc.one ? (p.love ? 9 + Math.sqrt(Math.min(p.dwell, 240)) * 1.1 : 7) : p.love ? 11 : 9 })).filter(d => d.x > 20 && d.x < CW - 20 && d.y > 20 && d.y < 1040);
+      if (sc.one) for (let n = 0; n < 60; n++) dots.forEach((a, i) => dots.slice(i + 1).forEach(b => { const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, gap = a.r + b.r + 4; if (d < gap) { const k = (gap - d) / d * .3; a.x -= dx * k; a.y -= dy * k; b.x += dx * k; b.y += dy * k; } }));
+      if (!opt.quick) labelPlaces(ctx, c, sc, dots, grid);
+      dots.forEach(d => { const full = d.p.love || (multi && !d.p.stay ? d.p.n > 2 : multi); ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, 7); ctx.fillStyle = full ? CINK : '#fff'; ctx.fill(); ctx.strokeStyle = CINK; ctx.lineWidth = 2; ctx.stroke(); hits.push({ type: 'place', key: d.p.key, x: d.x - d.r, y: d.y - d.r, w: d.r * 2, h: d.r * 2 }); if (d.label) hits.push({ type: 'place', key: d.p.key, ...d.label }); });
+      // a scale that lands on a round number
+      const u = c.unit === 'mi' ? 1609.344 : 1000, nice = [.1, .2, .25, .5, 1, 2, 5, 10, 20, 50, 100, 200].filter(k => k * u / v.mpp > 90).shift();
+      if (nice) { const w = nice * u / v.mpp; if (w < 420) { ctx.save(); ctx.strokeStyle = CINK; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(72, 1240); ctx.lineTo(72, 1250); ctx.lineTo(72 + w, 1250); ctx.lineTo(72 + w, 1240); ctx.stroke(); ctx.restore(); czText(ctx, c.unit === 'mi' ? nice + ' mi' : nice < 1 ? nice * 1000 + ' m' : nice + ' km', 72 + w + 16, 1254, 24); } }
+      credit();
+    } else if (opt.edit) czText(ctx, 'Nothing logged or recorded on these days yet', 72, 600, 34, { w: 300, c: CSOFT });
+    word('title', 68, 1140, 88, { w: 200, ls: 4, max: 936 }); word('line', 72, 1194, 30, { max: 936 });
+  }
+
+  if (s.k === 'days') {
+    if (img) photoThrough(ctx, null, FULL_BOX, img, s.pos, .22);
+    const n = sc.used.length, top = 262, H = 994, gx = 16, gy = 22; let best = { s: 0 };
+    for (let k = 1; k <= 9; k++) { const w = (936 - gx * (k - 1)) / k, rows = Math.ceil(n / k), h = Math.min(w * 1.08, (H - gy * (rows - 1)) / rows), q = Math.min(w, h); if (q > best.s) best = { s: q, k, w, h, rows }; }
+    const { k: cols, w, h } = best, z = Math.max(.62, Math.min(1.5, w / 174));
+    let any = false;
+    sc.used.forEach((d, i) => {
+      const x = 72 + (i % cols) * (w + gx), y = top + Math.floor(i / cols) * (h + gy), mine = paths.filter(p => p.day === d && !p.multi), B = { x, y, w: w * .84, h: h * .96 };
+      // the area that day was mostly in
+      const q = mine.flatMap(p => p.pts), cnt = sc.areas.map(a => q.filter(p => p.lat > a.b.s && p.lat < a.b.n && p.lng > a.b.w && p.lng < a.b.e).length), ai = cnt.length ? cnt.indexOf(Math.max(...cnt)) : 0, ar = sc.areas[ai];
+      ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+      if (ar) {
+        const vw = czFit(ar.b, B, .04), P = czProj(vw, B), mv = czFit(ar.b, MAP_BOX), G = czGround(czProj(mv, MAP_BOX), mv, MAP_BOX);
+        if (G && G.state === 'ok' && G.ground.osm) { any = true; ctx.strokeStyle = CINK; ctx.globalAlpha = .4; ctx.lineWidth = 1; ctx.beginPath();
+          G.ground.osm.lines.forEach(l => { if (l.kind !== 'coast') return; let last = null; l.pts.forEach(p => { const e = P(p); if (!last) ctx.moveTo(e.x, e.y); else if (Math.abs(e.x - last.x) + Math.abs(e.y - last.y) < 1.5) return; else ctx.lineTo(e.x, e.y); last = e; }); }); ctx.stroke(); ctx.globalAlpha = 1; }
+        mine.forEach(p => { const r = p.pts.map(P); strokeRun(ctx, r, Math.max(2.4, 3.2 * z), p.tl || p.guess ? .42 : .94); hits.push({ type: 'path', id: p.id, r, P }); });
+      }
+      ctx.restore();
+      const D = parseDate(d), num = (i === 0 || D.getDate() === 1) && c.from.slice(0, 7) !== c.to.slice(0, 7) ? MON[D.getMonth()] + ' ' + D.getDate() : String(D.getDate());
+      czText(ctx, num, x + w * .92, y + 28 * z, 27 * z, { a: 'end', w: 500 }); if (sc.dist[d]) czText(ctx, czKm(sc.dist[d], c.unit, true), x + w * .92, y + h - 22 * z, 23 * z, { a: 'end', w: 300 });
+    });
+    word('title', 68, 146, 104, { w: 200, max: 940 }); word('line', 72, 206, 32, { max: 936 }); word('foot', 72, 1284, 23, { c: CSOFT, max: 936 }); if (any) credit();
+  }
+
+  if (s.k === 'hours') {
+    const ds = hoursDays(sc), d = ds.includes(s.day) ? s.day : ds.slice().sort((a, b) => dayHours(sc, b).length - dayHours(sc, a).length)[0], rows = d ? dayHours(sc, d).filter(r => !c.hide['p:' + r.key]).slice(0, 23) : [];
+    if (rows.length) {
+      const a0 = rows[0].a, span = Math.max(60, Math.max(rows[rows.length - 1].a, ...rows.map(r => r.b)) - a0), Y = m => 100 + (m - a0) / span * 1120, B = HOURS_BOX;
+      const blocks = rows.map((r, i) => ({ x: B.x, y: Y(r.a), w: B.w, h: Math.max(9, Math.min(Y(r.b), rows[i + 1] ? Y(rows[i + 1].a) - 5 : 1240) - Y(r.a)) }));
+      photoThrough(ctx, maskFor('hours' + d + JSON.stringify(blocks), () => alphaCanvas(wornBlocks(blocks, B), B.w, B.h)), B, img, s.pos, 1, '#8d8b86');
+      const gap = Math.min(50, 1130 / rows.length), y = blocks.map(b => b.y + 22); for (let k = 0; k < 400; k++) { for (let i = 1; i < y.length; i++) { const e = gap - (y[i] - y[i - 1]); if (e > 0) { y[i - 1] -= e / 2; y[i] += e / 2; } } y[0] = Math.max(100, y[0]); y[y.length - 1] = Math.min(1244, y[y.length - 1]); }
+      const z = Math.min(33, gap * .74);
+      rows.forEach((r, i) => { const e = blocks[i].y + 4, n = y[i] - 11, p = sc.places.find(q => q.key === r.key) || r, home = p.stay;
+        ctx.save(); ctx.strokeStyle = CINK; ctx.globalAlpha = .45; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(480, e); ctx.lineTo(506, e); ctx.lineTo(532, n); ctx.lineTo(548, n); ctx.stroke(); ctx.restore();
+        const m = r.a % 1440, clock = c.unit === 'mi' ? fmtClock(`${Math.floor(m / 60)}:${m % 60}`).replace(' ', '') : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+        czText(ctx, clock, 560, y[i], z - 1, { w: 300, max: 96 }); const name = c.names[r.key] != null ? c.names[r.key] : home ? homeLabel(home).toLowerCase() : placeName(c, p);
+        const b = czText(ctx, name, 668, y[i], z, { w: r.love ? 500 : home ? 300 : 400, max: 352 }); hits.push({ type: 'place', key: r.key, x: 560, y: b.y, w: b.x + b.w - 560, h: b.h }); });
+    } else if (opt.edit) czText(ctx, 'No day here has two stops with a time', 72, 600, 34, { w: 300, c: CSOFT });
+    word('line', 72, 1310, 28, { max: 936 });
+  }
+
+  if (s.k === 'words') {
+    const full = look === 'full'; if (look === 'faded') photoThrough(ctx, null, FULL_BOX, img, s.pos, .34);
+    if (full) photoThrough(ctx, maskFor('words', () => alphaCanvas(wornBlocks([{ ...WORDS_BOX, x: 76, y: 76, w: 928, h: 792 }], WORDS_BOX), WORDS_BOX.w, WORDS_BOX.h)), WORDS_BOX, img, s.pos, 1);
+    let big = wordOf(def, s, 'title'), ghost = false; if (!big && opt.edit && !wordOf(def, s, 'line')) { big = 'Tap to write'; ghost = true; }
+    const room = full ? 320 : 900, base = wordOf(def, s, 'line') ? 1180 : 1240; let size = full ? 62 : 92, lines = [];
+    if (big) { for (; size > 26; size -= 3) { ctx.font = `200 ${size}px ${CFONT}`; lines = big.split('\n').flatMap(p => p.trim() ? wrapText(ctx, p, 930) : ['']); if (lines.length * size * 1.16 < room && lines.every(l => ctx.measureText(l).width <= 940)) break; }
+      const y0 = base - (lines.length - 1) * size * 1.16; lines.forEach((l, i) => czText(ctx, l, 70, y0 + i * size * 1.16, size, { w: 200, c: ghost ? '#a5a5a5' : CINK })); hits.push({ type: 'text', k: 'title', x: 60, y: y0 - size, w: 960, h: lines.length * size * 1.16 + 16 }); }
+    word('line', 72, 1250, 30, { max: 936 });
+  }
+  ctx.restore(); return hits;
+}
+/** Name the places on a map: each label goes where it covers least, further out on a thin line when it's crowded. */
+function labelPlaces(ctx, c, sc, dots, grid) {
+  const taken = dots.map(d => ({ x: d.x - d.r - 3, y: d.y - d.r - 3, w: d.r * 2 + 6, h: d.r * 2 + 6 })).concat([{ x: 0, y: 1050, w: CW, h: 300 }]);
+  const over = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  dots.forEach(d => {
+    const p = d.p, name = placeName(c, p), sub = c.subs[p.key] || ''; if (!name) return;
+    const quiet = p.stay && sc.one, size = sc.one ? (p.love ? 32 : 28) : 34, w = p.love && sc.one ? 500 : quiet ? 300 : 400;
+    const b1 = czText(ctx, name, 0, 0, size, { w, measure: true, max: 460 }), b2 = sub ? czText(ctx, sub, 0, 0, 26, { w: 300, measure: true, max: 460 }) : { w: 0 };
+    const W = Math.max(b1.w, b2.w), H = size * .8 + (sub ? 34 : 0), me = taken[dots.indexOf(d)]; let best = null;
+    [0, 44, 90, 150, 215].forEach((far, ring) => { for (let k = 0; k < 12; k++) {
+      const a = k * Math.PI / 6, cx = Math.cos(a), cy = Math.sin(a), g = d.r + 12 + far, X = d.x + cx * g + (cx > .3 ? 0 : cx < -.3 ? -W : -W / 2), Y = d.y + cy * g + (Math.abs(cy) < .3 ? -H / 2 : cy > 0 ? 0 : -H), box = { x: X, y: Y, w: W, h: H };
+      if (X < 40 || X + W > CW - 36 || Y < 40) continue;
+      const pad = { x: X - 8, y: Y - 7, w: W + 16, h: H + 16 }; if (taken.some(t => t !== me && over(t, pad))) continue;
+      let cost = ring * 7 + (Math.abs(cy) > .3 && Math.abs(cx) > .3 ? 1 : 0) + (cx < 0 ? .5 : 0);
+      for (let y = Math.floor(pad.y / 12); y <= (pad.y + pad.h) / 12; y++) for (let x = Math.floor(pad.x / 12); x <= (pad.x + pad.w) / 12; x++) if (grid[y * 90 + x]) cost += 2.2;
+      // never nearer to someone else's dot than to its own
+      const gapTo = q => Math.hypot(Math.max(X - q.x, 0, q.x - X - W), Math.max(Y - q.y, 0, q.y - Y - H)) - q.r, mine = gapTo(d); dots.forEach(q => { if (q !== d && gapTo(q) < mine + 6) cost += 9; });
+      if (!best || cost < best.cost) best = { cost, box, ring, cx, cy, end: cx < -.3 };
+    } });
+    if (!best) return;
+    const { box, ring, end } = best, tx = end ? box.x + W : box.x;
+    taken.push({ x: box.x - 8, y: box.y - 6, w: W + 16, h: H + 14 }); d.label = box;
+    if (ring) { const ex = Math.max(box.x, Math.min(box.x + W, d.x)), ey = Math.max(box.y - 4, Math.min(box.y + H + 6, d.y)), q = Math.hypot(ex - d.x, ey - d.y) || 1; ctx.save(); ctx.strokeStyle = CINK; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(d.x + (ex - d.x) / q * d.r, d.y + (ey - d.y) / q * d.r); ctx.lineTo(ex, ey); ctx.stroke(); ctx.restore(); }
+    czText(ctx, name, tx, box.y + size * .78, size, { w, a: end ? 'end' : '', max: 460, halo: true });
+    if (sub) czText(ctx, sub, tx, box.y + size * .78 + 34, 26, { w: 300, a: end ? 'end' : '', max: 460, halo: true });
+  });
+}
+
+/* ---- saving ---- */
+let czSaveT = null, czDirty = null;
+function writeCarousel(c) {
+  const { id, trip_id, name, from, to, ...rest } = c;
+  const old = (db.carousels || []).find(x => x.id === id), now = new Date().toISOString();
+  const row = { id, trip_id, title: name, start: from, end: to, data: JSON.stringify(rest), created: (old && old.created) || now, updated: now, _pending: true };
+  db.carousels = (db.carousels || []).filter(x => x.id !== id).concat(row); store.set('th_cache', db);
+  // one save when you pause, not one per tap
+  if (czDirty && czDirty !== id) czFlush(); czDirty = id; clearTimeout(czSaveT); czSaveT = setTimeout(czFlush, 1500);
+}
+function czFlush() {
+  clearTimeout(czSaveT); const row = czDirty && (db.carousels || []).find(x => x.id === czDirty); czDirty = null; if (!row) return;
+  const { _pending, ...carousel } = row, stale = o => o !== inFlight && o.action === 'saveCarousel' && o.payload.carousel.id === row.id;
+  outbox = outbox.filter(o => !stale(o)); parked = parked.filter(o => !stale(o));
+  queue('saveCarousel', { carousel });
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') czFlush(); });
+window.addEventListener('hashchange', () => czFlush());
+
+/* ---- fonts, and redrawing when something arrives ---- */
+let czFonts = null, czV = 0, cz = null;
+function loadCarouselFonts() {
+  return czFonts ||= new Promise(done => {
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Jost:wght@200;300;400;500&display=swap';
+    const go = () => Promise.all([200, 300, 400, 500].map(w => document.fonts.load(`${w} 20px Jost`, 'Aðō').catch(() => {}))).then(() => { czV++; done(); czChanged(); });
+    l.onload = go; l.onerror = done; document.head.append(l); setTimeout(go, 4000);
+  });
+}
+/** Something the slides draw from arrived (a shoreline, a photo, the typeface, a sync). */
+let czChT = null;
+function czChanged() { clearTimeout(czChT); czChT = setTimeout(() => { czV++; if (cz && cz.alive()) cz.redraw(); }, 60); }
+
+/* ---- the screens ---- */
+const carouselBase = t => '#/trip/' + encodeURIComponent(t.id) + '/carousel';
+function carouselView(t, cid) {
+  const row = cid && (db.carousels || []).find(x => x.id === cid);
+  const back = row ? carouselBase(t) : '#/trip/' + encodeURIComponent(t.id) + '/log';
+  const head = `<header class="top"><button class="iconbtn" data-go="${back}" aria-label="Back">${I.back}</button><h1>${row ? esc(row.title) : 'Carousels'}</h1>${syncBadge()}</header>`;
+  if (cid && !row) return head + `<main><div class="empty"><div class="big">That carousel isn’t here</div>It may have been removed.</div></main>`;
+  if (!row) {
+    const list = carouselsOf(t.id);
+    return head + `<main class="recap">${list.length ? list.map(r => { const c = readCarousel(r); return `<button class="cz-card" data-go="${carouselBase(t)}/${encodeURIComponent(r.id)}"><b>${esc(r.title)}</b><span>${esc(fmtRange(r.start, r.end))} · ${c.slides.length} slide${c.slides.length === 1 ? '' : 's'}</span></button>`; }).join('')
+      : `<div class="empty"><div class="big">Turn some days into slides</div>Pick a stay or a single day. The hub makes a first draft from your Log, and you change anything by touching it.</div>`}
+      <button class="btn" id="cz-new" style="margin-top:14px">New carousel</button></main>`;
+  }
+  return head + `<main class="recap cz" data-cz="${esc(cid)}">
+    <div class="cz-stage"><canvas id="cz" width="${CW}" height="${CH}" aria-label="The slide you’re working on"></canvas></div>
+    <div class="cz-bar" id="cz-bar"></div>
+    <div class="cz-tray" id="cz-tray"></div>
+    <div id="cz-tools"></div>
+    <button class="btn" id="cz-save">Save images</button>
+    <button class="btn ghost" id="cz-about" style="margin-top:10px">Name, dates and more</button>
+  </main>`;
+}
+/** Pick what it's about: a stay, a day, or any dates. Also the settings of one you have. */
+function openCarouselForm(t, c) {
+  const days = db.log.some(l => l.trip_id === t.id) ? logDays(t).filter(d => logsFor(t.id, d).length || tracksFor(t.id, d).length || dayTotals(t.id, d)) : tripDays(t);
+  const lo = days[0] || t.start || logNow().day, hi = days[days.length - 1] || t.end || lo;
+  const clip = d => d < lo ? lo : d > hi ? hi : d;
+  const stays = topItemsFor(t.id).filter(i => i.kind === 'fixed' && isStay(i) && i.day && i.day <= hi && (i.end_day || i.day) >= lo).sort((a, b) => a.day.localeCompare(b.day));
+  const from = c ? c.from : hi;
+  openSheet(`<h3>${c ? 'Name, dates and more' : 'New carousel'}</h3>
+    ${c ? '' : `<div class="field"><label for="cf-src">About</label><select id="cf-src">
+      <option value="day">One day</option>${stays.map(s => `<option value="${esc(s.id)}">${esc(`${s.city || s.title}, ${fmtRange(clip(s.day), clip(s.end_day || s.day))}`)}</option>`).join('')}
+      <option value="all">The whole trip</option><option value="dates">Other dates</option></select></div>`}
+    <div class="two"><div class="field"><label for="cf-from" id="cf-fl">${c ? 'From' : 'Day'}</label><input type="date" id="cf-from" value="${esc(from)}"></div>
+      <div class="field" id="cf-tobox" ${c ? '' : 'hidden'}><label for="cf-to">To</label><input type="date" id="cf-to" value="${esc(c ? c.to : from)}"></div></div>
+    <div class="field"><label for="cf-name">Name</label><input id="cf-name" maxlength="40" autocomplete="off" value="${esc(c ? c.name : weekday(from))}"></div>
+    <div class="field"><label>Distances in</label></div><div class="seg" id="cf-unit">${[['km', 'Kilometres'], ['mi', 'Miles']].map(([k, l]) => `<button data-v="${k}" class="${(c ? c.unit : distUnit()) === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <button class="btn" id="cf-go">${c ? 'Done' : 'Make a first draft'}</button>
+    ${c ? '<button class="btn danger" id="cf-del" style="margin-top:10px">Remove this carousel</button>' : ''}`, sh => {
+    let named = !!c, at = c ? c.at : null, unit = c ? c.unit : distUnit(); const F = $('#cf-from', sh), T = $('#cf-to', sh), N = $('#cf-name', sh), S = $('#cf-src', sh);
+    const auto = v => { if (!named) N.value = v; };
+    if (S) S.onchange = () => {
+      const v = S.value, st = stays.find(s => s.id === v), one = v === 'day'; $('#cf-tobox', sh).hidden = one; $('#cf-fl', sh).textContent = one ? 'Day' : 'From'; at = null;
+      if (st) { F.value = clip(st.day); T.value = clip(st.end_day || st.day); if (hasCoords(st)) at = { lat: +st.lat, lng: +st.lng }; auto(st.city || st.title); }
+      else if (one) { F.value = T.value = hi; auto(weekday(hi)); } else { F.value = lo; T.value = hi; auto(v === 'all' ? (t.destination || t.name).split(',')[0] : t.name); }
+    };
+    F.onchange = () => { if (S && S.value === 'day') { T.value = F.value; if (F.value) auto(weekday(F.value)); } };
+    N.oninput = () => { named = true; };
+    $$('#cf-unit button', sh).forEach(b => b.onclick = () => { unit = b.dataset.v; $$('#cf-unit button', sh).forEach(x => x.classList.toggle('on', x === b)); });
+    $('#cf-go', sh).onclick = () => {
+      let a = F.value, b = T.value || a; if (!a) return toast('Pick a day first'); if (b < a) [a, b] = [b, a];
+      const name = N.value.trim() || (a === b ? weekday(a) : t.name);
+      if (c) { closeSheet(); return cz.change(() => Object.assign(c, { name, from: a, to: b, unit })); }
+      const n = { id: uid('ca'), trip_id: t.id, name, from: a, to: b, unit, at, hide: {}, show: {}, names: {}, subs: {}, soft: [], slides: [] };
+      const sc = carouselScene(t, n); n.slides = ['cover', 'map', a === b ? (hoursDays(sc).length ? 'hours' : '') : 'days'].filter(Boolean).map(k => ({ id: uid('sl'), k }));
+      writeCarousel(n); closeSheet(); location.hash = `${carouselBase(t)}/${encodeURIComponent(n.id)}`;
+    };
+    const del = $('#cf-del', sh); if (del) del.onclick = () => {
+      czFlush(); closeSheet(); const row = db.carousels.find(x => x.id === c.id); location.hash = carouselBase(t);
+      undoable('Removed ' + c.name, () => { db.carousels = db.carousels.filter(x => x.id !== c.id); }, () => { outbox = outbox.filter(o => o === inFlight || !(o.action === 'saveCarousel' && o.payload.carousel.id === c.id)); parked = parked.filter(o => !(o.action === 'saveCarousel' && o.payload.carousel.id === c.id)); if (row) queue('deleteCarousel', { id: c.id }); });
+    };
+  });
+}
+
+function initCarousel(tripId, cid) {
+  const t = tripById(tripId); if (!t) return;
+  const nw = $('#cz-new'); if (nw) nw.onclick = () => openCarouselForm(t);
+  const canvas = $('#cz'), row = (db.carousels || []).find(x => x.id === cid); if (!canvas || !row) return;
+  let c = readCarousel(row), at = 0, mode = '', hits = [], undo = [], thumbs = new Map(), files = new Map(), making = 0;
+  const ctx = canvas.getContext('2d'), alive = () => document.contains(canvas), cur = () => c.slides[at];
+  const sc = () => carouselScene(t, c);
+  const draw = quick => { if (cur()) hits = drawSlide(ctx, t, c, cur(), { edit: true, quick }); else { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, CW, CH); hits = []; } };
+  const blank = s => s.k === 'words' && lookOf(s) === 'none' && !(s.txt && (s.txt.title || s.txt.line));
+  const sig = s => JSON.stringify([s, c.name, c.from, c.to, c.unit, c.hide, c.show, c.names, c.subs, c.photo, sc().key, czV]);
+  // small pictures for the tray, and the finished images, made while you're not touching anything (so Save opens the share sheet straight away)
+  const make = () => { clearTimeout(make.t); const run = ++making; make.t = setTimeout(async () => {
+    const w = czCanvas(CW, CH), x = w.getContext('2d');
+    for (const s of c.slides.slice()) {
+      const g = sig(s); if (files.get(s.id) && files.get(s.id).g === g) continue;
+      await new Promise(r => setTimeout(r, 30)); if (run !== making || !alive()) return;
+      drawSlide(x, t, c, s); if (run !== making) return;
+      const th = $(`[data-th="${s.id}"] canvas`); if (th) { const y = th.getContext('2d'); y.imageSmoothingQuality = 'high'; y.drawImage(w, 0, 0, th.width, th.height); thumbs.set(s.id, th); }
+      const blob = await new Promise(r => w.toBlob(r, 'image/jpeg', .95)); if (run !== making) return; files.set(s.id, { g, blob });
+    }
+    button();
+  }, 350); };
+  const wanted = () => c.slides.filter(s => !blank(s)), ready = () => wanted().every(s => { const f = files.get(s.id); return f && f.g === sig(s); });
+  const waiting = () => czGrounds.some(g => g.state === 'loading') || wanted().some(s => lookOf(s) !== 'none' && photoOf(c, s) && !czPhoto(photoOf(c, s)) && czImgs.has(photoOf(c, s)) && !czImgs.get(photoOf(c, s)).fail);
+  const button = () => { const b = $('#cz-save'), n = wanted().length; if (!b) return; b.disabled = !n || !ready() || waiting(); b.textContent = !n ? 'Nothing to save yet' : b.disabled ? 'Getting them ready…' : `Save ${n} image${n === 1 ? '' : 's'}`; };
+  const redraw = quick => { if (!alive()) return; draw(quick); if (!quick) { make(); button(); note(); } };
+  const save = () => writeCarousel(c);
+  const change = fn => { undo.push(JSON.stringify(c)); if (undo.length > 60) undo.shift(); fn(); save(); ui.czNoRender = 1; const h = $('.top h1'); if (h) h.textContent = c.name; tray(); tools(); redraw(); };
+  const setPhoto = (id, every) => { if (every) { c.photo = id; c.slides.forEach(s => { delete s.photo; delete s.pos; }); } else { cur().photo = id; delete cur().pos; } if (lookOf(cur()) === 'none') cur().look = LOOKS[cur().k][0]; };
+
+  const tray = () => {
+    const el = $('#cz-tray'); if (!el) return; const left = el.scrollLeft;
+    el.innerHTML = c.slides.map((s, i) => `<button class="cz-th ${i === at ? 'on' : ''}" data-th="${s.id}" aria-label="Slide ${i + 1}: ${SLIDE_KINDS[s.k]}"><canvas width="216" height="270"></canvas><span>${SLIDE_KINDS[s.k]}</span></button>`).join('') + `<button class="cz-th add" id="cz-add"><i>+</i><span>Add</span></button>`;
+    $$('[data-th]', el).forEach((b, i) => { const old = thumbs.get(b.dataset.th); if (old) $('canvas', b).getContext('2d').drawImage(old, 0, 0); b.onclick = () => go(i); });
+    $('#cz-add').onclick = addSlide; el.scrollLeft = left; const on = $('.cz-th.on', el); if (on && (on.offsetLeft < left || on.offsetLeft + on.offsetWidth > left + el.clientWidth)) el.scrollLeft = on.offsetLeft - 60;
+  };
+  const go = i => { at = Math.max(0, Math.min(c.slides.length - 1, i)); setMode(''); tray(); tools(); redraw(); };
+  const addSlide = () => { const S = sc(), kinds = Object.entries({ cover: 'Your photo cut to the land, your walks worn through it', map: 'Your paths and places, named', days: 'A small drawing for every day', hours: 'One day from top to bottom, photo where you stopped', words: 'A line of your own, with or without a photo' }).filter(([k]) => (k !== 'days' || !S.one) && (k !== 'hours' || hoursDays(S).length));
+    openSheet(`<h3>Add a slide</h3>${kinds.map(([k, d]) => `<button class="cz-card" data-k="${k}"><b>${SLIDE_KINDS[k]}</b><span>${d}</span></button>`).join('')}`, sh => $$('[data-k]', sh).forEach(b => b.onclick = () => { closeSheet(); change(() => { c.slides.splice(at + 1, 0, { id: uid('sl'), k: b.dataset.k }); at = Math.min(at + 1, c.slides.length - 1); }); })); };
+
+  const setMode = m => { mode = m; canvas.classList.toggle('moving', !!m); bar(); };
+  const bar = () => {
+    const el = $('#cz-bar'), s = cur(); if (!el) return;
+    el.innerHTML = mode ? `<span>${mode === 'photo' ? 'Drag to move the photo' : 'Drag to move the map'}</span><button data-z="-1" aria-label="Smaller">−</button><button data-z="1" aria-label="Bigger">+</button><button data-z="0">Reset</button><button class="done" data-z="x">Done</button>`
+      : `<span>${s ? 'Tap anything on the slide to change it' : ''}</span>${undo.length ? '<button data-undo>Undo</button>' : ''}`;
+    const u = $('[data-undo]', el); if (u) u.onclick = () => { const x = JSON.parse(undo.pop()); c = x; at = Math.min(at, c.slides.length - 1); if (at < 0) at = 0; save(); $('.top h1').textContent = c.name; tray(); tools(); redraw(); };
+    $$('[data-z]', el).forEach(b => b.onclick = () => { const z = b.dataset.z; if (z === 'x') return setMode(''); if (z === '0') change(() => { if (mode === 'photo') delete s.pos; else delete s.view; }); else change(() => zoom(z === '1' ? 1.15 : 1 / 1.15)); });
+  };
+  const posOf = s => s.pos ||= { x: .5, y: .5, z: 1 };
+  const zoom = k => { const s = cur(); if (mode === 'photo') { const p = posOf(s); p.z = Math.max(1, Math.min(6, p.z * k)); } else { const v = slideView(sc(), s); if (v) s.view = { ...v, mpp: Math.max(.3, v.mpp / k) }; } };
+  const shift = (dx, dy) => { const s = cur();
+    if (mode === 'photo') { const im = czPhoto(photoOf(c, s)); if (!im) return; const B = photoBox(s.k), p = posOf(s), k = Math.max(B.w / im.naturalWidth, B.h / im.naturalHeight) * p.z, rx = im.naturalWidth * k - B.w, ry = im.naturalHeight * k - B.h, cl = v => Math.max(0, Math.min(1, v)); if (rx > 1) p.x = cl(p.x - dx / rx); if (ry > 1) p.y = cl(p.y - dy / ry); }
+    else { const v = slideView(sc(), s); if (v) s.view = { ...v, lat: v.lat + dy * v.mpp / 111320, lng: v.lng - dx * v.mpp / (111320 * Math.cos(v.lat * Math.PI / 180)) }; } };
+
+  const note = () => {
+    const el = $('#cz-note'); if (!el) return; const S = sc(), s = cur(), out = [];
+    if (s && s.k !== 'words' && s.k !== 'hours') { if (czGrounds.some(g => g.state === 'loading')) out.push('Fetching the shoreline…'); else if (czGrounds.some(g => g.state === 'fail')) out.push('Couldn’t get the shoreline. <button class="linkbtn" id="cz-shore">Try again</button>'); }
+    if (s && s.k === 'days' && S.multi.length) { const k = S.multi[0], r = db.tracks.find(x => x.id === k.id), e = r && dayClockIn(Date.parse(r.end), t.timezone); out.push(`One recording runs ${esc(fmtRange(k.day, e ? e.day : k.day))} without a break, so it can’t be split into days here. Add that .gpx again in the Log and those days fill in.`); }
+    if (s && lookOf(s) !== 'none' && !photoOf(c, s)) out.push('No photo yet. Tap Change photo to pick one.');
+    el.innerHTML = out.join('<br>'); const b = $('#cz-shore'); if (b) b.onclick = retryShore;
+  };
+  const tools = () => {
+    const el = $('#cz-tools'), s = cur(); if (!el) return; bar();
+    if (!s) { el.innerHTML = '<p class="hint" style="text-align:center">No slides yet. Tap + to add one.</p>'; return; }
+    const S = sc(), look = lookOf(s), pic = look !== 'none', mapish = s.k === 'cover' || s.k === 'map', hd = s.k === 'hours' ? hoursDays(S) : [], NAMES = { full: 'Full', faded: 'Faded', none: 'None' };
+    el.innerHTML = `<p class="hint cz-note" id="cz-note"></p>
+      <div class="cz-row"><label>Photo</label><div class="seg" id="cz-look">${LOOKS[s.k].map(k => `<button data-v="${k}" class="${look === k ? 'on' : ''}">${NAMES[k]}</button>`).join('')}</div></div>
+      <div class="cz-btns"><button class="btn ghost small" id="cz-pick">Change photo</button>${pic && photoOf(c, s) ? '<button class="btn ghost small" id="cz-mphoto">Move photo</button>' : ''}
+        ${mapish && S.areas.length ? '<button class="btn ghost small" id="cz-mmap">Move map</button>' : ''}
+        ${s.k !== 'words' && S.places.length && s.k !== 'days' ? '<button class="btn ghost small" id="cz-places">Places</button>' : ''}${/cover|map|days/.test(s.k) && S.paths.length ? '<button class="btn ghost small" id="cz-paths">Paths</button>' : ''}</div>
+      ${mapish && S.areas.length > 1 ? `<div class="cz-row"><label for="cz-area">Where</label><select id="cz-area">${S.areas.map((a, i) => `<option value="${i}" ${(s.area || 0) === i ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>` : ''}
+      ${hd.length > 1 ? `<div class="cz-row"><label for="cz-day">Day</label><select id="cz-day">${hd.map(d => `<option value="${d}" ${(hd.includes(s.day) ? s.day : hd.slice().sort((a, b) => dayHours(S, b).length - dayHours(S, a).length)[0]) === d ? 'selected' : ''}>${esc(fmtDay(d))}</option>`).join('')}</select></div>` : ''}
+      <div class="cz-btns"><button class="linkbtn" id="cz-left" ${at ? '' : 'disabled'}>← Earlier</button><button class="linkbtn" id="cz-right" ${at < c.slides.length - 1 ? '' : 'disabled'}>Later →</button><button class="linkbtn danger" id="cz-rm">Remove slide</button></div>`;
+    const on = (q, fn) => { const b = $(q, el); if (b) b.onclick = fn; };
+    $$('#cz-look button', el).forEach(b => b.onclick = () => change(() => { s.look = b.dataset.v; setMode(''); }));
+    on('#cz-pick', pickPhoto); on('#cz-mphoto', () => { if (!czPhoto(photoOf(c, s))) return toast(photoOf(c, s) ? 'The photo is still loading' : 'Pick a photo first'); setMode('photo'); canvas.scrollIntoView({ block: 'center', behavior: 'smooth' }); });
+    on('#cz-mmap', () => { setMode('map'); canvas.scrollIntoView({ block: 'center', behavior: 'smooth' }); }); on('#cz-places', openPlaces); on('#cz-paths', openPaths);
+    const ar = $('#cz-area', el); if (ar) ar.onchange = () => change(() => { s.area = +ar.value; delete s.view; }); const dy = $('#cz-day', el); if (dy) dy.onchange = () => change(() => { s.day = dy.value; });
+    const swap = n => change(() => { const [x] = c.slides.splice(at, 1); at += n; c.slides.splice(at, 0, x); }); on('#cz-left', () => swap(-1)); on('#cz-right', () => swap(1));
+    on('#cz-rm', () => change(() => { c.slides.splice(at, 1); at = Math.max(0, Math.min(at, c.slides.length - 1)); }));
+    note();
+  };
+
+  // ---- what you can change by touching it ----
+  const editText = k => {
+    const s = cur(), def = slideWords(t, c, sc(), s)[k] || '', now = wordOf(slideWords(t, c, sc(), s), s, k), big = s.k === 'words' && k === 'title';
+    const lines = big ? db.log.filter(l => l.trip_id === t.id && l.day >= c.from && l.day <= c.to && l.note && !isTotals(l)).map(l => l.note.trim()).filter(x => x.length > 3 && x.length < 240).slice(0, 12) : [];
+    openSheet(`<h3>${big ? 'Your words' : 'Change the words'}</h3><div class="field"><textarea id="ct-t" rows="${big ? 4 : 2}" maxlength="${big ? 400 : 140}" aria-label="Words" placeholder="${big ? 'Something only you’d write' : 'Leave it empty to take it off the slide'}">${esc(now)}</textarea></div>
+      ${s.k === 'words' && big ? `<div class="field"><label for="ct-l">Small line under it (optional)</label><input id="ct-l" maxlength="120" autocomplete="off" value="${esc((s.txt || {}).line || '')}"></div>` : ''}
+      ${lines.length ? `<h4>From your Log</h4><div class="cz-lines">${lines.map((x, i) => `<button data-i="${i}">${esc(x)}</button>`).join('')}</div>` : ''}
+      <button class="btn" id="ct-go">Done</button>${def && now !== def ? '<button class="linkbtn" id="ct-def" style="display:block;margin:8px auto 0">Use the original words</button>' : ''}`, sh => {
+      const T = $('#ct-t', sh); setTimeout(() => T.focus(), 280); $$('[data-i]', sh).forEach(b => b.onclick = () => { T.value = lines[+b.dataset.i]; });
+      $('#ct-go', sh).onclick = () => { const v = big ? T.value.trim() : T.value.replace(/\s*\n\s*/g, ' ').trim(), l = $('#ct-l', sh); closeSheet(); if (v === now && !l) return; change(() => { s.txt = { ...(s.txt || {}), [k]: v }; if (v === def) delete s.txt[k]; if (l) s.txt.line = l.value.trim(); }); };
+      const D = $('#ct-def', sh); if (D) D.onclick = () => { closeSheet(); change(() => { delete s.txt[k]; }); };
+    });
+  };
+  const editPlace = (key, then) => {
+    const p = sc().places.find(x => x.key === key); if (!p) return; const shown = placeShown(c, p), onMap = cur().k === 'map';
+    openSheet(`<h3>${esc(shortPlace(p.title))}</h3><div class="field"><label for="cp-n">Name on the slides</label><input id="cp-n" maxlength="50" autocomplete="off" value="${esc(placeName(c, p))}"></div>
+      ${onMap ? `<div class="field"><label for="cp-s">Small line under it (optional)</label><input id="cp-s" maxlength="50" autocomplete="off" value="${esc(c.subs[key] || '')}" placeholder="the pool"></div>` : ''}
+      <p class="hint">Changes the name in this carousel only. Your Log keeps the real one.</p>
+      <button class="btn" id="cp-go">Done</button><button class="btn ghost" id="cp-hide" style="margin-top:10px">${shown ? 'Take it off the slides' : 'Put it on the slides'}</button>`, sh => {
+      const fin = fn => { closeSheet(!!then); change(fn); if (then) then(); };
+      $('#cp-go', sh).onclick = () => { const n = $('#cp-n', sh).value.trim(), s = $('#cp-s', sh); fin(() => { if (n === p.name) delete c.names[key]; else c.names[key] = n; if (s) { if (s.value.trim()) c.subs[key] = s.value.trim(); else delete c.subs[key]; } }); };
+      $('#cp-hide', sh).onclick = () => fin(() => showPlace(p, !shown));
+    });
+  };
+  const showPlace = (p, on) => { if (on) { delete c.hide['p:' + p.key]; if (!p.def) c.show[p.key] = 1; } else { delete c.show[p.key]; c.hide['p:' + p.key] = 1; } };
+  const openPlaces = () => { const S = sc(), sh = openSheet(`<h3>Places</h3><p class="hint">Tick the ones to show. Tap a name to change it.</p>${S.places.slice().sort((a, b) => placeShown(c, b) - placeShown(c, a)).map(p => `<div class="cz-tick"><input type="checkbox" data-p="${esc(p.key)}" ${placeShown(c, p) ? 'checked' : ''} aria-label="Show ${esc(p.title)}"><button data-e="${esc(p.key)}"><b>${esc(placeName(c, p) || p.title)}</b><small>${[p.best ? '★ unforgettable' : p.love ? '♥ loved' : '', p.n > 1 ? p.n + ' days' : '', p.city].filter(Boolean).map(esc).join(' · ')}</small></button></div>`).join('')}`, () => {});
+    $$('[data-p]', sh).forEach(b => b.onchange = () => change(() => showPlace(S.places.find(p => p.key === b.dataset.p), b.checked))); $$('[data-e]', sh).forEach(b => b.onclick = () => editPlace(b.dataset.e, openPlaces)); };
+  const srcWord = p => p.guess ? 'drawn between your stops' : p.tl ? 'from Google Timeline' : 'recorded';
+  const openPaths = () => { const S = sc(), days = S.days.filter(d => S.paths.some(p => p.day === d)), sh = openSheet(`<h3>Paths</h3><p class="hint">Untick a day to take its paths off every slide.${(c.soft || []).length ? ' <button class="linkbtn" id="pt-soft">Undo the rounding</button>' : ''}</p>${days.map(d => { const ps = S.paths.filter(p => p.day === d); return `<label class="check"><input type="checkbox" data-d="${d}" ${ps.some(p => pathShown(c, p)) ? 'checked' : ''}><span>${esc(fmtDay(d))}<small>${ps.length} path${ps.length === 1 ? '' : 's'} · ${esc([...new Set(ps.map(srcWord))].join(', '))}</small></span></label>`; }).join('')}`, () => {});
+    $$('[data-d]', sh).forEach(b => b.onchange = () => change(() => S.paths.filter(p => p.day === b.dataset.d).forEach(p => { if (b.checked) delete c.hide[p.id]; else c.hide[p.id] = 1; }))); const u = $('#pt-soft', sh); if (u) u.onclick = () => { closeSheet(); change(() => { c.soft = []; }); }; };
+  const editPath = (id, ll) => { const p = sc().paths.find(x => x.id === id); if (!p) return;
+    openSheet(`<h3>${esc(fmtDay(p.day))}</h3><p class="hint">${esc(cap(srcWord(p)))} · about ${czKm(p.m, c.unit, true)}</p><button class="btn" id="cq-soft">Round off this bend</button><p class="hint" style="margin:8px 2px 14px">Smooths every path near where you tapped. Do it again for more.</p><button class="btn ghost" id="cq-hide">Take this path off the slides</button>`, sh => {
+      $('#cq-soft', sh).onclick = () => { closeSheet(); change(() => { const R = Math.max(250, Math.min(3000, (slideView(sc(), cur()) || { mpp: 4 }).mpp * 170)), o = (c.soft ||= []).find(x => meters(x, ll) < x.r * .6); if (o) { o.sigma = Math.min(o.sigma * 1.5, 900); o.r = Math.min(o.r * 1.2, 6000); } else c.soft.push({ lat: +ll.lat.toFixed(5), lng: +ll.lng.toFixed(5), r: Math.round(R), sigma: Math.round(R * .22) }); }); };
+      $('#cq-hide', sh).onclick = () => { closeSheet(); change(() => { c.hide[id] = 1; }); };
+    }); };
+  const pickPhoto = () => {
+    const P = carouselPhotos(c), s = cur(), had = c.slides.some(x => x.photo) || c.photo; let n = 12;
+    const cell = (a, l) => `<button data-a="${esc(a.id)}" class="${photoOf(c, s) === a.id ? 'on' : ''}" aria-label="${esc(l ? l.title : 'Added photo')}"><img data-art="${esc(a.id)}" alt=""></button>`;
+    openSheet(`<h3>Change photo</h3><button class="btn" id="cx-phone">From your phone</button>${c.slides.length > 1 ? `<label class="check"><input type="checkbox" id="cx-every" ${had ? '' : 'checked'}><span>Use it on every slide</span></label>` : ''}
+      <div id="cx-list"></div>`, sh => {
+      const every = () => { const e = $('#cx-every', sh); return !!(e && e.checked) || c.slides.length === 1; };
+      const list = () => { const tr = P.trip.slice(0, n); $('#cx-list', sh).innerHTML = (P.added.length ? `<h4>Added before</h4><div class="cz-photos">${P.added.slice(0, 12).map(a => cell(a)).join('')}</div>` : '') + (tr.length ? `<h4>From this trip</h4><div class="cz-photos">${tr.map(x => cell(x.a, x.l)).join('')}</div>` : '') + (P.trip.length > n ? '<button class="linkbtn" id="cx-more">Show more</button>' : '');
+        $$('[data-a]', sh).forEach(b => b.onclick = () => { const e = every(); closeSheet(); change(() => setPhoto(b.dataset.a, e)); }); const m = $('#cx-more', sh); if (m) m.onclick = () => { n += 12; list(); }; };
+      list();
+      $('#cx-phone', sh).onclick = async () => { const e = every(), [blob] = await pickPhotos(1, 2400); if (!blob) return; const id = uid('ar'); await blobs.put(id, blob); closeSheet();
+        const payload = { id, log_id: '', trip: t.id, kind: 'poster', title: 'Carousel photo', note: '', mime: blob.type, seq: 0, hasFile: true, day: c.from };
+        queue('upload', payload, () => { db.artifacts.push(artifactRow(payload)); }); change(() => setPhoto(id, e)); };
+    });
+  };
+  const near = (r, x, y) => { let best = { d: 1e9 }; for (let i = 1; i < r.length; i++) { const a = r[i - 1], b = r[i], dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / l)), px = a.x + dx * u, py = a.y + dy * u, d = Math.hypot(px - x, py - y); if (d < best.d) best = { d, x: px, y: py }; } return best; };
+  const tap = (x, y) => {
+    const s = cur(); if (!s) return addSlide();
+    const pad = h => h.type === 'text' ? 14 : 20, boxes = hits.filter(h => h.type !== 'path' && x > h.x - pad(h) && x < h.x + h.w + pad(h) && y > h.y - pad(h) && y < h.y + h.h + pad(h)).sort((a, b) => a.w * a.h - b.w * b.h);
+    if (boxes[0]) return boxes[0].type === 'text' ? editText(boxes[0].k) : editPlace(boxes[0].key);
+    const p = hits.filter(h => h.type === 'path' && (!h.clip || (x > h.clip.x && x < h.clip.x + h.clip.w && y > h.clip.y && y < h.clip.y + h.clip.h))).map(h => ({ h, ...near(h.r, x, y) })).sort((a, b) => a.d - b.d)[0];
+    if (p && p.d < (s.k === 'days' ? 40 : 26)) return editPath(p.h.id, p.h.P.inv(p.x, p.y));
+    if (s.k === 'words' && lookOf(s) !== 'full') return editText('title');
+    if (lookOf(s) !== 'none') pickPhoto();
+  };
+  // one finger drags, two pinch (only while moving something; otherwise the page scrolls and a sideways swipe turns the slide)
+  const pts = new Map(); let start = null, moved = false, snap = null, last = null, raf = 0;
+  const xy = e => { const b = canvas.getBoundingClientRect(); return { x: (e.clientX - b.left) / b.width * CW, y: (e.clientY - b.top) / b.height * CH }; };
+  const quick = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => draw(mode === 'map')); };
+  canvas.onpointerdown = e => { pts.set(e.pointerId, xy(e)); if (pts.size === 1) { start = xy(e); moved = false; snap = JSON.stringify(c); } last = null; if (mode) canvas.setPointerCapture(e.pointerId); };
+  canvas.onpointermove = e => { if (!pts.has(e.pointerId)) return; const p = xy(e), old = pts.get(e.pointerId); if (Math.hypot(p.x - start.x, p.y - start.y) > 14) moved = true; pts.set(e.pointerId, p); if (!mode || !cur() || !moved) return;
+    if (pts.size === 1) shift(p.x - old.x, p.y - old.y); else { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; if (last) { zoom(d / last.d); shift(m.x - last.m.x, m.y - last.m.y); } last = { d, m }; } quick(); };
+  const up = e => { if (!pts.has(e.pointerId)) return; const p = xy(e); pts.delete(e.pointerId); last = null; if (pts.size) return; cancelAnimationFrame(raf);
+    if (e.type === 'pointercancel' && !mode) return;
+    if (mode) { if (moved && snap !== JSON.stringify(c)) { undo.push(snap); save(); redraw(); } return; }
+    if (!moved) return tap(p.x, p.y); if (Math.abs(p.x - start.x) > 150 && Math.abs(p.x - start.x) > Math.abs(p.y - start.y) * 1.6) { const n = at + (p.x < start.x ? 1 : -1); if (n >= 0 && n < c.slides.length) go(n); } };
+  canvas.onpointerup = up; canvas.onpointercancel = up;
+  let wt; canvas.addEventListener('wheel', e => { if (!mode) return; e.preventDefault(); zoom(Math.exp(-e.deltaY / 400)); quick(); clearTimeout(wt); wt = setTimeout(() => { save(); redraw(); }, 250); }, { passive: false });
+
+  $('#cz-about').onclick = () => openCarouselForm(t, c);
+  $('#cz-save').onclick = () => shareFiles(wanted().map((s, i) => { const f = files.get(s.id); return f && f.blob && new File([f.blob], `${slugName(c.name)}-${String(i + 1).padStart(2, '0')}.jpg`, { type: 'image/jpeg' }); }).filter(Boolean));
+  cz = { alive, redraw, change, id: cid, refresh() { const now = db.carousels.find(x => x.id === cid); if (now && !now._pending && now.updated > (row.updated || '') && !undo.length) c = readCarousel(now); tools(); redraw(); } };
+  tray(); tools(); redraw(); loadCarouselFonts();
+  // real street routes for walks that weren't recorded (each is looked up once, then kept in the Sheet)
+  const legs = []; sc().data.tracks.forEach(x => { if (tracksFor(t.id, x.day).length) return; x.pts.forEach((b, k) => { if (!k || b.wandered) return; const a = x.pts[k - 1], l = { from: [a.lat, a.lng], to: [b.lat, b.lng], mode: b.mode || guessMode(a, b) }; if (l.mode === 'walk' && meters(a, b) < 6000 && !routeCache[routeKey(l)]) legs.push(l); }); });
+  if (legs.length) getRoutes(legs.slice(0, 120)).then(() => czChanged());
+}
+
 /* ---------- Someday ---------- */
 function somedayView() {
   const its = itemsFor('').filter(i => !i.parent_id);
@@ -5875,10 +6664,10 @@ function openStamp(t, { day, blob, art }) {
 }
 
 /** Pick photos (camera or library on iPhone). Resolves to shrunk blobs. */
-function pickPhotos(limit) {
+function pickPhotos(limit, max) {
   return new Promise(res => {
     const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = limit > 1;
-    inp.onchange = async () => { const fs = [...(inp.files || [])].slice(0, limit); res(await Promise.all(fs.map(f => shrinkImage(f)))); };
+    inp.onchange = async () => { const fs = [...(inp.files || [])].slice(0, limit); res(await Promise.all(fs.map(f => shrinkImage(f, max)))); };
     inp.click();
   });
 }
@@ -6937,7 +7726,8 @@ function demoApi(action, p) {
     else if (action === 'routes') resolve(p.legs.map(() => null));
     else if (action === 'upload') resolve({ ...artifactRow(p), file_id: p.hasFile ? 'demo' : '', _pending: false });
     else if (action === 'updateArtifact') resolve(Object.assign(db.artifacts.find(a => a.id === p.id) || {}, p.patch || {}));
-    else if (action === 'deleteArtifact') resolve({ id: p.id });
+    else if (action === 'deleteArtifact' || action === 'deleteCarousel') resolve({ id: p.id });
+    else if (action === 'saveCarousel') resolve({ ...p.carousel });
     else if (action === 'track') resolve({ ...p.track, _pending: false });
     else if (action === 'tracks') resolve(p.rows.map(r => ({ ...r })));
     else if (action === 'updateTrack') { const k = (db.tracks || []).find(x => x.id === p.id); if (k) delete k._pending; resolve(k); }
