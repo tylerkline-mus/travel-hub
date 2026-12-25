@@ -1446,7 +1446,8 @@ function liveTracks() {
   const src = db.tracks || [];
   if (liveMemo.src === src && liveMemo.n === src.length && liveMemo.v === trackV) return liveMemo.list;
   const own = {};
-  src.forEach(k => { if (!isTl(k) && k.start && k.end) (own[k.trip_id] ||= []).push(spanOf(k)); });
+  // only while a recording saw you moving: one left running for days sat still for most of it, and Google may know better there
+  src.forEach(k => { if (!isTl(k)) piecesOf(k).forEach(q => { if (q.start && q.end) (own[k.trip_id] ||= []).push(spanOf(q)); }); });
   const list = src.filter(k => {
     if (!isTl(k) || madeRow('path:' + k.id)) return true;   // one you've worked on by hand stays
     const [a, b] = spanOf(k);
@@ -1473,17 +1474,22 @@ function pieceRow(k, q, i, made) {
     start_time: a ? a.time : k.start_time, end_time: b ? b.time : k.end_time, distance_m: String(q.m || 0), duration_min: q.s && q.e ? String(Math.round((e - s) / 60000)) : k.duration_min,
     moving_min: '', climb_m: String(q.c || 0), title: q.t || '', note: q.n || '', updated: made ? made.updated : k.updated, _raw: k.id, _part: i, _made: !!made, _edited: !!q.x, _pending: k._pending || (made && made._pending) };
 }
-/** Recordings saved before the script knew to split them: cut at every stay of 45+ minutes. */
+/** Recordings saved before the script knew to split them: cut at every stay of 45+ minutes, and wherever you were driven from one
+    pause to the next (a line that goes out fast and comes straight back is only bad GPS, so it has to end up somewhere else). */
 function longStays(k) {
   if (isRide(k) || isTl(k) || !k.start || !k.end) return null;
-  const long = staysOf(k).filter(x => x[3] - x[2] >= 2700); if (!long.length) return null;
-  const T = pathTimes(k); if (!T) return null;
-  const out = []; let from = T.s;
-  long.concat([[0, 0, T.e, T.e]]).forEach(x => { const bit = pathBit(k, from, x[2]); if (bit && bit.m >= 100) out.push(bit); from = x[3]; });
+  const T = pathTimes(k), all = staysOf(k).filter(x => x[3] > x[2]).sort((a, b) => a[2] - b[2]); if (!T || !all.length) return null;
+  const legs = []; let from = T.s;
+  all.concat([[0, 0, T.e, T.e]]).forEach(x => { const b = pathBit(k, from, x[2]);
+    if (b && b.m > 1500 && b.m / (b.b - b.a) > 4 && meters(b.pts[0], b.pts[b.pts.length - 1]) > 1200) legs.push({ ...b, k: 'ride' });
+    if (x[3] - x[2] >= 2700) legs.push({ stay: true, a: x[2], b: x[3] }); from = x[3]; });
+  if (!legs.length) return null;
+  const out = []; from = T.s;
+  legs.concat([{ stay: true, a: T.e, b: T.e }]).forEach(x => { const b = pathBit(k, from, x.a); if (b && b.m >= 100) out.push(b); if (!x.stay) out.push(x); from = x.b; });
   if (out.length < 2) return null;
-  const all = out.reduce((n, b) => n + b.m, 0) || 1;
-  return out.map((b, i) => ({ p: encodePolyline(b.pts), s: new Date(b.a * 1000).toISOString(), e: new Date(b.b * 1000).toISOString(), k: '', m: Math.round(b.m), c: Math.round((+k.climb_m || 0) * b.m / all),
-    st: staysOf(k).filter(x => x[2] >= b.a - 5 && x[2] <= b.b + 5), t: i ? '' : k.title, n: i ? '' : k.note }));
+  const foot = out.reduce((n, b) => n + (b.k ? 0 : b.m), 0) || 1;
+  return out.map((b, i) => ({ p: encodePolyline(b.pts), s: new Date(b.a * 1000).toISOString(), e: new Date(b.b * 1000).toISOString(), k: b.k || '', m: Math.round(b.m), c: b.k ? 0 : Math.round((+k.climb_m || 0) * b.m / foot),
+    st: staysOf(k).filter(x => x[2] >= b.a - 5 && x[2] <= b.b + 5 && !b.k), t: i ? '' : k.title, n: i ? '' : k.note }));
 }
 const staysOf = k => { try { const l = JSON.parse(k.stays || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
 const pathLen = pts => { let m = 0; for (let i = 1; i < pts.length; i++) m += meters(pts[i - 1], pts[i]); return m; };
@@ -1500,8 +1506,8 @@ function pathTimes(k) {
     st.forEach(x => { const want = (x[2] - s - rest) / Math.max(60, e - s - idle); rest += x[3] - x[2];
       const cur = new Float64Array(n), bk = new Int32Array(n); const reach = Math.max(0, x[2] - was) * 2; was = x[3];
       for (let j = 0; j < n; j++) { let best = Infinity, bj = 0;
-        // nobody covers more than about 2 m a second between two pauses, so the pauses can't be lined up further apart than that
-        for (let i = prev ? 0 : j; i <= j; i++) { const v = (prev ? prev[i] : 0) + Math.min(500, Math.max(0, cum[j] - (prev ? cum[i] : 0) - reach) * .5); if (v < best) { best = v; bj = i; } }
+        // covering more than about 2 m a second between two pauses is unlikely, unless it was a drive
+        for (let i = prev ? 0 : j; i <= j; i++) { const v = (prev ? prev[i] : 0) + Math.min(120, Math.max(0, cum[j] - (prev ? cum[i] : 0) - reach) * .5); if (v < best) { best = v; bj = i; } }
         cur[j] = best + Math.min(300, meters({ lat: +x[0], lng: +x[1] }, pts[j])) + 150 * Math.abs(cum[j] / len - want); bk[j] = bj; }
       back.push(bk); prev = cur; });
     const an = [{ i: 0, a: s, b: s }];
@@ -1771,7 +1777,7 @@ function logFlow(t, d, tops) {
   timed.forEach(k => {
     const T = pathTimes(k); let from = T.s; const bits = [];
     cuts.filter(c => c.b > T.s + 30 && c.a < T.e - 30).concat([{ a: T.e, b: T.e }]).forEach(c => {
-      if (c.a > from) { const b = pathBit(k, from, c.a); if (b && (b.m >= 60 || (c.a - from >= 240 && b.m > 25))) bits.push(b); }
+      if (c.a > from) { const b = pathBit(k, from, c.a); if (b && !(c.a - from < 120 && b.m / (c.a - from) > 3 && !isRide(k)) && (b.m >= 60 || (c.a - from >= 240 && b.m > 25))) bits.push(b); }
       from = Math.max(from, c.b);
     });
     if (!bits.length) { const b = pathBit(k, T.s, T.e); if (b) bits.push(b); }
@@ -1877,8 +1883,13 @@ function openTimeline(t, text) {
   if (!t.start) return toast('Give this trip its dates first');
   let segs;
   try { segs = timelineSegs(text, addDays(t.start, -2)); } catch (e) { return toast('Couldn’t read that Timeline file'); }
-  const end = t.end || t.start, mine = (db.tracks || []).filter(k => k.trip_id === t.id), skip = store.get('th_tl_skip', []);
-  const rows = timelineRows(segs, Date.parse(addDays(t.start, -1) + 'T00:00:00Z'), Date.parse(addDays(end, 2) + 'T00:00:00Z'), recordedSpans(mine)).map(r => {
+  const end = t.end || t.start, mine = (db.tracks || []).filter(k => k.trip_id === t.id), skip = store.get('th_tl_skip', []), moved = mine.filter(k => !isTl(k)).flatMap(piecesOf);
+  // while a recording sat in one place, Google has to have seen you get properly away from there, not just drift around the house
+  const sat = mine.filter(k => !isTl(k)).flatMap(staysOf).filter(x => x[3] - x[2] >= 2700);
+  moved.slice().sort((a, b) => String(a.start).localeCompare(String(b.start))).forEach((B, i, l) => { const A = l[i - 1], base = k => String(k._raw || k.id).split('_').slice(0, 2).join('_'); if (!A || base(A) !== base(B)) return;
+    const p = trackPts(A).slice(-1)[0], q = trackPts(B)[0]; if (p && q && meters(p, q) < 150) sat.push([p.lat, p.lng, Date.parse(A.end) / 1000, Date.parse(B.start) / 1000]); });
+  const still = r => { const a = Date.parse(r.start) / 1000, b = Date.parse(r.end) / 1000, at = sat.filter(x => Math.min(b, x[3]) - Math.max(a, x[2]) > (b - a) * .5); return at.length > 0 && trackPts(r).every(q => at.some(x => meters(q, { lat: x[0], lng: x[1] }) < 250)); };
+  const rows = timelineRows(segs, Date.parse(addDays(t.start, -1) + 'T00:00:00Z'), Date.parse(addDays(end, 2) + 'T00:00:00Z'), recordedSpans(moved.map((k, i) => ({ ...k, id: 'piece' + i })))).filter(r => !still(r)).map(r => {
     const a = dayClockIn(Date.parse(r.start), t.timezone), b = dayClockIn(Date.parse(r.end), t.timezone), had = mine.find(k => k.id === r.id);
     return Object.assign(r, { trip_id: t.id, day: a.day, start_time: a.time, end_time: b.time, timezone: t.timezone || '', title: had ? had.title || '' : '', note: had ? had.note || '' : '',
       kind: had && r.kind && had.kind && had.kind !== 'ride' ? had.kind : r.kind, _had: !!had && had.polyline === r.polyline && had.end === r.end });
