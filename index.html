@@ -290,6 +290,7 @@ button.pause-row { width: calc(100% - 21px); background: none; border-width: 0 0
 .leg { display: flex; align-items: center; gap: 8px; padding: 2px 0 2px 22px; }
 .leg::before { content: ""; width: 2px; height: 26px; background: var(--line); margin-left: -1px; }
 .leg button { border: 1px dashed var(--line); background: none; border-radius: 999px; font-size: 12px; color: var(--muted); padding: 3px 10px; cursor: pointer; }
+.outback { font-size: 12px; color: var(--muted); }
 .kids { margin: 8px 0 0; padding: 0; list-style: none; }
 .kids li { display: flex; gap: 8px; align-items: center; font-size: 13px; padding: 4px 0; }
 .kids .num { width: 18px; height: 18px; font-size: 10px; }
@@ -3113,8 +3114,9 @@ function openStay(t, d, back) {
 }
 /** One tap: you're back. With Undo, since it saves straight away. */
 function backAt(t, d, st) {
-  const now = logNow(), last = topLogs(t.id, d).filter(l => !isWander(l)).pop();
-  if (last && last.item_id === st.id) { render(); return toast('Already back at ' + st.title); }
+  // you come and go all day, often without logging where you went: only a second tap within a quarter of an hour is a repeat
+  const now = logNow(), last = topLogs(t.id, d).pop();
+  if (last && last.item_id === st.id && loggedAgo(last) < 15 * 60000) { render(); return toast('Already back at ' + st.title); }
   const had = new Set(db.log.map(l => l.id)); saveHome(t, d, st, now.time, true); const l = db.log.find(x => !had.has(x.id));
   toast(`Back at ${st.title}, ${fmtTime(now.time)}`, { action: 'Undo', ms: 6000, onAction: () => {
     if (!l) return; const n = outbox.length; outbox = outbox.filter(o => o === inFlight || !(o.action === 'addLog' && o.payload.id === l.id));
@@ -3163,7 +3165,9 @@ function logContent(t, live) {
       return;
     }
     n++;
-    if (!byPath && (n > 1 ? !isWander(tops[k - 1]) : start && k === 0)) list += `<div class="leg"><button data-mode="${esc(l.id)}">${esc(MODE_LABEL[l.mode] || 'How did you get here?')}</button></div>`;
+    const again = l.item_id && tops[k - 1] && tops[k - 1].item_id === l.item_id;   // home, out somewhere you didn't log, home
+    if (!byPath && again) list += '<div class="leg"><span class="outback">Out and back</span></div>';
+    else if (!byPath && (n > 1 ? !isWander(tops[k - 1]) : start && k === 0)) list += `<div class="leg"><button data-mode="${esc(l.id)}">${esc(MODE_LABEL[l.mode] || 'How did you get here?')}</button></div>`;
     const kids = logKids(l.id);
     const kept = artifactsOf(l.id), ph = kept.find(a => a.kind === 'photo');
     const nSnd = kept.filter(a => a.kind === 'sound').length, nSouv = kept.filter(a => a.kind === 'souvenir').length;
