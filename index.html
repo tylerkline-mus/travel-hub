@@ -423,6 +423,38 @@ nav.tabs.live > button { padding-top: 2px; padding-bottom: 2px; }
 .recap #rc-save { margin-top: 6px; margin-bottom: 20px; }
 .recap #rg-save { margin-top: 10px; margin-bottom: 20px; }
 .recap select#rg-when { width: 100%; }
+/* ---------- a trip that's over ---------- */
+body.bygone { --paper: #fff; --card: #fff; --ink: #1a1a1a; --muted: #6b6b6b; --line: #e5e5e2; --accent: #1a1a1a; --accent-ink: #fff; --shadow: none; --radius: 0px; --jost: Jost, Futura, "Century Gothic", sans-serif; --serif: var(--jost); --sans: var(--jost); }
+@media (prefers-color-scheme: dark) { body.bygone { --paper: #121212; --card: #121212; --ink: #ececea; --muted: #9b9b98; --line: #2c2c2b; --accent: #ececea; --accent-ink: #121212; } }
+body.bygone, body.bygone main, body.bygone .top, body.bygone nav.tabs { background: var(--paper); font-family: var(--jost); }
+body.bygone { color: var(--ink); }
+body.bygone .top h1 { font-weight: 300; font-size: 24px; letter-spacing: .02em; }
+body.bygone .subtabs { background: none; border-radius: 0; padding: 0; gap: 18px; justify-content: flex-start; border-bottom: 1px solid var(--line); }
+body.bygone .subtabs button { flex: none; padding: 9px 0; font-size: 16px; font-weight: 300; border-radius: 0; }
+body.bygone .subtabs button.on { font-weight: 500; box-shadow: inset 0 -2px var(--ink); background: none; }
+body.bygone nav.tabs .add { background: none; color: var(--ink); border: 1px solid var(--line); box-shadow: none; }
+.st-hero { margin: 14px 0 0; } .st-hero canvas { display: block; width: 100%; aspect-ratio: 1; }
+.st-when { font-size: 15px; font-weight: 400; margin: 12px 0 0; }
+.st-say { font-size: 29px; line-height: 1.24; font-weight: 200; letter-spacing: .005em; margin: 10px 0 0; text-wrap: pretty; padding-bottom: 6px; }
+.st-say + .st-day { margin-top: 26px; }
+body.bygone .top h1 { font-size: 21px; } body.bygone .sync:has(.dot.ok) { display: none; }
+body.bygone .fill-card, body.bygone .night-line { background: var(--card); color: var(--ink); border: 1px solid var(--line); box-shadow: none; border-radius: 0; } body.bygone .fill-card * { color: inherit; }
+.st-place { font: 200 34px/1.1 var(--jost); letter-spacing: .03em; margin: 58px 0 12px; }
+.st-day { display: flex; gap: 14px; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: 14px 0 16px; cursor: pointer; align-items: flex-start; }
+.st-n { flex: 0 0 38px; font-size: 27px; font-weight: 300; line-height: 1; } .st-n small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 5px; }
+.st-b { flex: 1; min-width: 0; display: block; } .st-b > span { display: block; }
+.st-names { font-size: 16px; line-height: 1.42; font-weight: 300; margin-bottom: 4px; } .st-names b { font-weight: 500; }
+.st-line { font-size: 19px; line-height: 1.32; font-weight: 300; margin: 2px 0 6px; }
+.st-km { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.st-b > .st-ph { display: flex; gap: 5px; margin-top: 10px; } .st-ph img { width: calc((100% - 15px) / 4); aspect-ratio: 1; object-fit: cover; background: var(--line); }
+.st-draw { flex: 0 0 58px; width: 58px; height: 58px; } .st-draw path { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.st-loved { margin: 0; } .st-loved button { display: block; border: 0; background: none; padding: 5px 0; font-size: 20px; font-weight: 300; text-align: left; cursor: pointer; }
+.st-made button { display: flex; justify-content: space-between; align-items: baseline; width: 100%; border: 0; border-top: 1px solid var(--line); background: none; padding: 13px 0; font-size: 17px; text-align: left; cursor: pointer; } .st-made small { color: var(--muted); font-size: 13px; }
+.been { background: #fff; color: #1a1a1a; margin: 34px -16px 0; padding: 26px 16px 14px; font-family: Jost, Futura, "Century Gothic", sans-serif; }
+.been h2 { font-weight: 200; font-size: 34px; letter-spacing: .04em; margin: 0 0 12px; }
+.been-row { display: flex; gap: 16px; align-items: center; width: 100%; min-height: 76px; background: none; border: 0; border-top: 1px solid #e5e5e2; padding: 12px 0; text-align: left; cursor: pointer; font-family: inherit; }
+.been-row img { width: 84px; height: 84px; flex: none; } .been-row b { display: block; font-weight: 400; font-size: 20px; } .been-row small { display: block; color: #6b6b6b; font-size: 14px; margin-top: 2px; }
+
 /* ---------- Carousels (the Worn look) ---------- */
 .cz-stage { max-width: 440px; margin: 8px auto 0; }
 .recap #cz { touch-action: pan-y; cursor: pointer; border-radius: 2px; background: #fff; }
@@ -1933,7 +1965,7 @@ const guessMode = (a, b) => meters(a, b) < 1800 ? 'walk' : 'transit';
  * ============================================================ */
 function route() {
   const h = location.hash.replace(/^#\/?/, '').split('/');
-  if (h[0] === 'trip' && h[1]) return { name: 'trip', id: decodeURIComponent(h[1]), sub: h[2] || 'days', arg: h[3] ? decodeURIComponent(h[3]) : '' };
+  if (h[0] === 'trip' && h[1]) return { name: 'trip', id: decodeURIComponent(h[1]), sub: h[2] || (isPast(tripById(decodeURIComponent(h[1]))) ? 'story' : 'days'), arg: h[3] ? decodeURIComponent(h[3]) : '' };
   if (h[0] === 'someday') return { name: 'someday' };
   if (h[0] === 'range') return { name: 'range' };
   return { name: 'trips' };
@@ -1984,6 +2016,7 @@ function render() {
   }
   if (map) { try { map.remove(); } catch (e) {} map = null; }
   document.body.classList.remove('mapmode');
+  document.body.classList.toggle('bygone', r.name === 'trip' && isPast(tripById(r.id)) && !(r.sub === 'recap'));
   if (!cfg) { app.innerHTML = setupView(); bindSetup(); return; }
   let html = '';
   if (r.name === 'trip') html = tripView(r.id, r.sub, r.arg);
@@ -1997,6 +2030,9 @@ function render() {
   stickyBars();
   if (r.name === 'trip' && r.sub === 'map') initMap(r.id);
   if (r.name === 'trip' && r.sub === 'recap') initRecap(r.id);
+  if (r.name === 'trip' && r.sub === 'story' && tripById(r.id)) initStory(tripById(r.id));
+  if (r.name === 'trips' && $('.been')) loadCarouselFonts();
+  if (r.name === 'trips') $$('[data-story]').forEach(i => blobs.get('story:' + i.dataset.story).then(b => { if (b) { i.src = URL.createObjectURL(b); i.hidden = false; } }));
   if (r.name === 'range') initRange();
   if (r.name === 'trip' && r.sub === 'carousel') initCarousel(r.id, r.arg);
   if (r.name === 'trip' && r.sub === 'days' && !render._scrolled) {
@@ -2048,7 +2084,7 @@ function tripsView() {
     ${upcoming.length ? upcoming.map(card).join('') : `<div class="empty"><div class="big">No trips yet</div>Start one, or save places to Someday and pull them in later.</div>`}
     <button class="btn ghost" data-act="newTrip" style="margin-top:6px">+ New trip</button>
     ${db.trips.some(t => tripDays(t).length) ? `<button class="btn ghost" data-go="#/range" style="margin-top:8px">Make a poster of a year or a season</button>` : ''}
-    ${past.length ? `<div class="section-title">Past <span class="count">${past.length}</span></div>${past.map(card).join('')}` : ''}
+    ${past.length ? `<div class="been"><h2>been</h2>${past.map(t => { const sp = bygoneRange(t), m = sp ? logDays(t).reduce((q, d) => { const x = dayFar(t.id, d) || {}; return q + (x.recorded && x.tl ? 0 : +x.walk_m || 0); }, 0) : 0; return `<button class="been-row" data-go="#/trip/${encodeURIComponent(t.id)}"><img data-story="${esc(t.id)}" alt="" hidden><span><b>${esc(t.name)}</b><small>${esc([fmtRange(t.start, t.end), m ? fmtLen(m) + ' on foot' : ''].filter(Boolean).join(' · '))}</small></span></button>`; }).join('')}</div>` : ''}
   </main>`;
 }
 
@@ -2058,7 +2094,9 @@ function tripView(id, sub, arg) {
   if (!t) return `<header class="top"><button class="iconbtn" data-go="#/">${I.back}</button><h1>Not found</h1></header><main><div class="empty">This trip isn’t in your Sheet anymore.</div></main>`;
   const st = tripStatus(t);
   const base = '#/trip/' + encodeURIComponent(t.id);
-  const tabs = [['days', 'Days'], ['map', 'Map'], ['saved', 'Saved'], ['log', 'Log']];
+  const past = isPast(t), tabs = past ? [['story', 'Story'], ['map', 'Map'], ['log', 'Log'], ['days', 'Plan'], ['saved', 'Saved']] : [['days', 'Days'], ['map', 'Map'], ['saved', 'Saved'], ['log', 'Log']];
+  // a finished trip's map opens on where you walked, not on what was planned
+  if (past && sub === 'map' && !(ui.pastMap ||= {})[t.id]) { ui.pastMap[t.id] = 1; if (!ui.mapDay || ui.mapDay === 'all') { ui.mapDay = tracksOf(t.id).length ? 'paths' : 'all'; ui.mapLayer = 'lived'; } }
   const head = `<header class="top"><button class="iconbtn" data-go="#/" aria-label="Back">${I.back}</button><h1>${esc(t.name)}</h1>${syncBadge()}<button class="iconbtn" data-act="editTrip" data-id="${esc(t.id)}" aria-label="Edit trip">${I.edit}</button></header>`;
   const tabbar = `<div class="subtabs">${tabs.map(([k, l]) => `<button class="${sub === k ? 'on' : ''}" data-go="${base}/${k}">${l}</button>`).join('')}</div>`;
   if (sub === 'recap') return recapView(t);
@@ -2071,6 +2109,7 @@ function tripView(id, sub, arg) {
       <span class="chip">${esc(fmtRange(t.start, t.end))}</span><span class="chip ${st.cls}">${st.label}</span>
       ${t.timezone ? `<span class="chip">${esc(t.timezone.split('/').pop().replace(/_/g, ' '))} time</span>` : ''}
     </div></div>`;
+  if (sub === 'story') return head + `<main class="story"><div class="trip-bar">${tabbar}</div>${storyView(t)}</main>`;
   const onCh = activeChapter(t);
   const bar = `<div class="trip-bar">${chapterRow(t, true)}${tabbar}</div>` +
     (onCh ? `<div class="chap-note" style="margin-top:0">${esc(fmtRange(onCh.start, onCh.end))} · places within ${esc(onCh.radius_km || 25)} km of where you stay</div>` : '');
@@ -5246,6 +5285,11 @@ function wearArray(runs, box, width) {
     out[i] = Math.max(0, Math.min(1, (q * (1 + r * .9) + r * .1 - .13) / .29)) * Math.min(1, .62 + .4 * far[i]); }
   return out;
 }
+/** The land, with the walks worn out of it, as a mask. */
+function wornLand(P, v, B, runs, been) {
+  const land = landArray(P, v, B, been), worn = wearArray(runs, B, 3); for (let i = 0; i < land.length; i++) land[i] *= 1 - worn[i];
+  return alphaCanvas(land, B.w, B.h);
+}
 /** Blocks of photograph with worn edges (Hours, Just words). */
 function wornBlocks(rects, box) {
   const m = new Float32Array(box.w * box.h);
@@ -5339,8 +5383,7 @@ function drawSlide(ctx, t, c, s, opt = {}) {
       if (opt.quick) { photoThrough(ctx, null, B, img, s.pos, alpha * .8); ctx.save(); ctx.beginPath(); ctx.rect(B.x, B.y, B.w, B.h); ctx.clip(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.lineJoin = 'round'; runs.forEach(({ r }) => { ctx.beginPath(); r.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke(); }); ctx.restore(); }
       else {
         const mask = maskFor('cover' + JSON.stringify(v) + pathKey + JSON.stringify([c.show]), () => {
-          const land = landArray(P, v, B, been), worn = wearArray(runs.map(x => x.r), B, 3); for (let i = 0; i < land.length; i++) land[i] *= 1 - worn[i];
-          const m = alphaCanvas(land, B.w, B.h);
+          const m = wornLand(P, v, B, runs.map(x => x.r), been);
           if (sc.one) { const x = m.getContext('2d'); x.globalCompositeOperation = 'destination-out'; places.forEach(p => { const q = P(p); x.beginPath(); x.arc(q.x - B.x, q.y - B.y, p.love ? 8 + Math.sqrt(Math.min(p.dwell, 240)) * 1.15 : 6, 0, 7); x.fill(); }); }
           return m; });
         photoThrough(ctx, mask, B, img, s.pos, alpha);
@@ -5742,6 +5785,63 @@ function initCarousel(tripId, cid) {
   // real street routes for walks that weren't recorded (each is looked up once, then kept in the Sheet)
   const legs = []; sc().data.tracks.forEach(x => { if (tracksFor(t.id, x.day).length) return; x.pts.forEach((b, k) => { if (!k || b.wandered) return; const a = x.pts[k - 1], l = { from: [a.lat, a.lng], to: [b.lat, b.lng], mode: b.mode || guessMode(a, b) }; if (l.mode === 'walk' && meters(a, b) < 6000 && !routeCache[routeKey(l)]) legs.push(l); }); });
   if (legs.length) getRoutes(legs.slice(0, 120)).then(() => czChanged());
+}
+
+/* ============================================================
+ * A trip that's over (Dec 2026): it opens on its Story instead of the plan, on white paper in Jost, with the worn drawing
+ * at the top. Planning tools step back (Plan, one tab); the Log stays for corrections.
+ * ============================================================ */
+const isPast = t => !!(t && t.end && t.end < todayStr());
+const bygoneRange = t => { const ds = logDays(t).filter(d => logsFor(t.id, d).length || tracksFor(t.id, d).length || dayTotals(t.id, d) || nightRow(t.id, d)); return ds.length ? [ds[0], ds[ds.length - 1]] : null; };
+function bygoneCarousel(t) {
+  const [from, to] = bygoneRange(t), made = carouselsOf(t.id).map(readCarousel).find(c => c.photo || c.slides.some(s => s.photo)) || {};
+  return { id: 'story:' + t.id, trip_id: t.id, name: t.name, from, to, unit: distUnit(), photo: made.photo || ((made.slides || []).find(s => s.photo) || {}).photo || '', hide: made.hide || {}, show: {}, names: made.names || {}, subs: {}, soft: made.soft || [], cut: made.cut || [], at: made.at || null, slides: [] };
+}
+const plural = (n, w) => `${n < 100 ? spell(n) : n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`;
+function storyView(t) {
+  const span = bygoneRange(t); if (!span) return `<div class="empty"><div class="big">Nothing was logged on this trip</div>Its plan is still here, under Plan.</div>`;
+  const u = distUnit(), days = []; for (let d = span[0]; d <= span[1]; d = addDays(d, 1)) days.push(d);
+  const far = days.map(d => { const x = dayFar(t.id, d) || {}; return x.recorded && x.tl ? { ...x, walk_m: 0 } : x; }), sum = k => far.reduce((m, x) => m + (+x[k] || 0), 0), dist = m => { const v = m / (u === 'mi' ? 1609.344 : 1000); return (v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString('en-US')) + ' ' + u; };
+  const real = db.log.filter(l => l.trip_id === t.id && !isWander(l) && !isTotals(l) && !isNight(l)), seen = new Map(); real.forEach(l => { const it = l.item_id && itemById(l.item_id); if ((it && isStay(it)) || isChore({ title: l.title, category: l.category || (it && it.category) || '', mark: /^(best|loved)$/.test(ratingOf(l)) })) return; const k = l.item_id || l.place_id || l.title, o = seen.get(k); if (!o || rateRank(l) < rateRank(o)) seen.set(k, l); });
+  const loved = [...seen.values()].filter(l => rateRank(l) < 2).sort((a, b) => rateRank(a) - rateRank(b) || a.day.localeCompare(b.day));
+  const moved = [sum('walk_m') ? dist(sum('walk_m')) + ' on foot' : '', sum('ride_m') > 2000 ? dist(sum('ride_m')) + ' by road' : '', sum('rail_m') > 2000 ? dist(sum('rail_m')) + ' by train' : ''].filter(Boolean);
+  const say = [cap(plural(days.length, 'day')) + '.', moved.length ? moved.join(', ') + '.' : '', seen.size ? cap(plural(seen.size, 'place')) + (loved.length ? `, ${plural(loved.length, '').trim().replace(/ s$/, '')} of them loved.` : '.') : ''].filter(Boolean).join(' ');
+  let stay = '';
+  const list = days.map((d, i) => {
+    const D = parseDate(d), st = stayForNight(t.id, d), head = st && st.id !== stay ? (stay = st.id, `<h3 class="st-place">${esc(st.city || shortPlace(st.title))}</h3>`) : '';
+    const ls = flatLogs(t.id, d).filter(l => !isWander(l) && !(l.item_id && itemById(l.item_id) && isStay(itemById(l.item_id)))), names = []; ls.filter(l => !isChore({ title: l.title, category: l.category || ((l.item_id && itemById(l.item_id)) || {}).category || '', mark: rateRank(l) < 2 })).forEach(l => { const n = shortPlace(l.title); if (!names.some(x => x.n === n)) names.push({ n, love: rateRank(l) < 2 }); });
+    const nt = nightRow(t.id, d), ph = ls.concat(nt || []).flatMap(l => artifactsOf(l.id, 'photo')), f = far[i];
+    return `${head}<button class="st-day" data-stday="${d}"><span class="st-n">${D.getDate()}<small>${DOW_LONG[D.getDay()].slice(0, 3)}</small></span>
+      <span class="st-b">${names.length ? `<span class="st-names">${names.map(x => x.love ? `<b>${esc(x.n)}</b>` : esc(x.n)).join(' · ')}</span>` : ''}${nt && nt.note ? `<span class="st-line">${esc(nt.note)}</span>` : ''}<span class="st-km">${[f.walk_m ? dist(f.walk_m) + ' on foot' : '', f.ride_m > 1000 ? dist(f.ride_m) + ' by road' : '', f.rail_m > 1000 ? dist(f.rail_m) + ' by train' : ''].filter(Boolean).join(', ')}</span>
+      ${ph.length ? `<span class="st-ph">${ph.slice(0, 4).map(a => `<img data-lazyart="${esc(a.id)}" alt="">`).join('')}</span>` : ''}</span><svg class="st-draw" data-draw="${d}" viewBox="0 0 64 64" aria-hidden="true"></svg></button>`; }).join('');
+  const base = '#/trip/' + encodeURIComponent(t.id), cs = carouselsOf(t.id), stamps = stampsOf(t.id).length;
+  return `<div class="st-hero"><canvas id="st-hero" width="1080" height="1080" aria-label="The shape of the trip"></canvas></div>
+    <p class="st-when">${esc(longRange(span[0], span[1]))}</p><p class="st-say">${esc(say)}</p>
+    ${list}
+    ${loved.length ? `<h3 class="st-place">the ones I loved</h3><p class="st-loved">${loved.map(l => `<button data-log="${esc(l.id)}">${esc(shortPlace(l.title))}</button>`).join('')}</p>` : ''}
+    <h3 class="st-place">made from it</h3><div class="st-made">${cs.map(r => `<button data-go="${base}/carousel/${encodeURIComponent(r.id)}">${esc(r.title)}<small>carousel</small></button>`).join('')}
+      <button data-go="${base}/carousel">New carousel</button><button data-go="${base}/recap">Poster</button>${stamps ? `<button data-go="${base}/stamps">Stamp book<small>${stamps}</small></button>` : ''}</div>`;
+}
+let stSeen = null;
+function initStory(t) {
+  const el = $('#st-hero'); if (!el) return; const alive = () => document.contains(el);
+  $$('[data-stday]').forEach(b => b.onclick = () => { ui.logDay[t.id] = b.dataset.stday; location.hash = `#/trip/${encodeURIComponent(t.id)}/log`; });
+  // photos come from Drive one at a time: fetch each only as it scrolls near
+  if (stSeen) stSeen.disconnect(); stSeen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { stSeen.unobserve(e.target); e.target.dataset.art = e.target.dataset.lazyart; hydrateArt(e.target.parentNode); } }), { rootMargin: '300px' });
+  $$('[data-lazyart]').forEach(i => stSeen.observe(i));
+  const c = bygoneCarousel(t), B = { x: 0, y: 0, w: 1080, h: 1080 }, x = el.getContext('2d');
+  const draw = () => {
+    if (!alive()) return; const sc = carouselScene(t, c), paths = sc.paths.filter(p => pathShown(c, p));
+    if (sc.areas.length) {
+      const v = czFit(sc.areas[0].b, B, .09), P = czProj(v, B), been = sc.places.concat(paths.flatMap(p => p.pts.filter((_, i) => i % 6 === 0)));
+      const m = maskFor('story' + sc.key + czGroundV + JSON.stringify(c.hide), () => wornLand(P, v, B, paths.map(p => p.pts.map(P)), been));
+      x.clearRect(0, 0, 1080, 1080); photoThrough(x, m, B, czPhoto(photoOf(c, { k: 'cover' })), null, 1);
+      const g = czGround(P, v, B); if (czPhoto(photoOf(c, { k: 'cover' })) && g && g.state === 'ok') { const th = czCanvas(240, 240), y = th.getContext('2d'); y.imageSmoothingQuality = 'high'; y.drawImage(el, 0, 0, 240, 240); th.toBlob(b => b && blobs.put('story:' + t.id, b), 'image/png'); }
+    } else el.parentNode.hidden = true;
+    $$('[data-draw]').forEach(sv => { let ps = paths.filter(p => p.day === sv.dataset.draw && !p.multi); if (!ps.length) return; const main = ps.reduce((a, p) => p.m > a.m ? p : a); ps = ps.filter(p => meters(p.pts[0], main.pts[0]) < 15000); const b = geoBounds(ps.flatMap(p => p.pts)), Q = czProj({ ...czFit(b, { w: 64, h: 64 }, .06) }, { x: 0, y: 0, w: 64, h: 64 });
+      sv.innerHTML = ps.map(p => `<path d="${p.pts.filter((_, i) => i % 2 === 0 || i === p.pts.length - 1).map((q, i) => { const e = Q(q); return (i ? 'L' : 'M') + e.x.toFixed(1) + ' ' + e.y.toFixed(1); }).join('')}"/>`).join(''); });
+  };
+  cz = { alive, redraw: draw, id: '', refresh: draw }; loadCarouselFonts(); setTimeout(draw, 30);
 }
 
 /* ---------- Someday ---------- */

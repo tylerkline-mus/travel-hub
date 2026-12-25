@@ -181,16 +181,17 @@ Good to know:
 
 ### Google Timeline, for the days you didn't record
 
-The same **Send to Travel Hub** shortcut takes Google Maps' Timeline. Google has no way to send it by itself, so this one stays a few taps, about once a week:
+Google has no way to send Timeline by itself, so this stays a few taps, about once a week:
 
-1. **Google Maps** → your profile picture → **Settings** → **Location & Privacy** (called **Personal content** in some versions) → **Export Timeline data**.
-2. When the share sheet opens, pick **Send to Travel Hub** instead of Save to Files.
+1. **Google Maps** → your profile picture → **Settings** → **Location & Privacy** (called **Personal content** in some versions) → **Export Timeline data** → **Save to Files**.
+2. In Travel Hub, open the trip → **Log** → **Fill gaps from Google Timeline** and pick the file.
+3. Untick any day you don't want, then save.
 
-It says e.g. *Timeline, Japan 2027: 12 walks and 5 rides on 6 days (29 Dec to 4 Jan), 9 of them new.*
-
-- It fills in the trip you're on, or the last one you came back from. Your own recordings always win: Timeline only adds the time they don't cover, drawn fainter.
-- Google exports everything it has each time. The file goes through your own script, which keeps only that trip's days. To keep it on your phone entirely, choose **Save to Files** instead, then in the app's **Log** tap **Fill gaps from Google Timeline** and pick the file. That also works for any older trip, and lets you choose the days.
+- It adds walks and rides for the time your own recordings don't cover, drawn fainter. Your recordings always win.
+- Google exports everything it has each time. The file stays on your phone; only that trip's days go to your Sheet. Doing it again never makes duplicates.
+- It works for any trip, including older ones.
 - Remove a Timeline walk in the app and it stays removed.
+- The **Send to Travel Hub** shortcut also understands this file, but a long history can be too big for the iPhone's share sheet, and then it stops without a message.
 
 ## 7d. Reels to places: "Reel to Hub" (screenshot → Share)
 
