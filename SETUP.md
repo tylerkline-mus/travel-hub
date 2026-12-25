@@ -223,19 +223,6 @@ Good to know:
 
 ---
 
-## How the pieces talk
-
-- **The app** reads everything from the Sheet when it opens and writes each change back. It keeps a copy on the phone for offline use.
-- **The Sheet** is the record. You can edit cells directly: fix a typo, paste rows, add notes. The app picks it up on the next open.
-- **The `id` column** is how the app knows which row is which. Don't change existing IDs. If you add a row by hand, give it any unique short ID (e.g. `it_hand01`) so the app can edit it later.
-- **Deleting a trip** sends its places back to Someday rather than deleting them.
-- **Recorded walks** are rows in the **Tracks** tab: the day, times, distance, minutes out (and moving), climb, and the path as an encoded polyline (the same format as the Routes tab). Rename one or add a note in the app; delete the row to remove it.
-- **Photos, sounds and souvenirs** you keep with a stop are rows in the **Artifacts** tab; the files themselves go to a **Travel Hub** folder in your Google Drive (one folder per trip), private to you. The app loads them back through the script and keeps a copy on the phone. The first time the script saves a file, Google asks for Drive permission — run **testDrive** once from the editor to get that out of the way. Deleting a stop sends its files to the Drive trash.
-
-## Next steps (step 2)
-
-Map view of a trip, drag-to-day planning, and hours-aware day suggestions.
-
 ## 7e. Steps and distance from Health, every night
 
 **Make the shortcut once.** In **Shortcuts**, tap **+** and name it **Health to Hub**. Then:
@@ -253,3 +240,16 @@ Map view of a trip, drag-to-day planning, and hours-aware day suggestions.
 - An iPhone only hands over Health data while it's unlocked. If it's locked at that moment the shortcut fails, and the next night's run fills the gap, since it always sends the last 4 days.
 - Only days on a trip are kept. They go into that day's **How far** card; anything you typed about rides stays.
 - To catch up a whole trip, copy the list and paste it in the app: Log → the **How far** card → **Paste many days from Health**.
+
+## How the pieces talk
+
+- **The app** reads everything from the Sheet when it opens and writes each change back. It keeps a copy on the phone for offline use.
+- **The Sheet** is the record. You can edit cells directly: fix a typo, paste rows, add notes. The app picks it up on the next open.
+- **The `id` column** is how the app knows which row is which. Don't change existing IDs. If you add a row by hand, give it any unique short ID (e.g. `it_hand01`) so the app can edit it later.
+- **Deleting a trip** sends its places back to Someday rather than deleting them.
+- **Recorded walks** are rows in the **Tracks** tab: the day, times, distance, minutes out (and moving), climb, and the path as an encoded polyline (the same format as the Routes tab). Rename one or add a note in the app; delete the row to remove it.
+- **Photos, sounds and souvenirs** you keep with a stop are rows in the **Artifacts** tab; the files themselves go to a **Travel Hub** folder in your Google Drive (one folder per trip), private to you. The app loads them back through the script and keeps a copy on the phone. The first time the script saves a file, Google asks for Drive permission — run **testDrive** once from the editor to get that out of the way. Deleting a stop sends its files to the Drive trash.
+
+## Next steps (step 2)
+
+Map view of a trip, drag-to-day planning, and hours-aware day suggestions.
