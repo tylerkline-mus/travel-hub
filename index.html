@@ -353,6 +353,24 @@ nav.tabs.live > button { padding-top: 2px; padding-bottom: 2px; }
 .stamp-big { display: flex; align-items: center; justify-content: center; height: 250px; padding: 14px; margin-bottom: 12px; box-sizing: border-box; }
 .stamp-big img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .stamp-big img:not([src]) { visibility: hidden; }
+.linkbtn.quiet { color: var(--muted); font-weight: 400; }
+.fill-card { display: block; width: 100%; box-sizing: border-box; margin: 4px 0 12px; padding: 13px 16px; border: 0; border-radius: 14px; background: var(--ink); color: var(--paper); text-align: left; font: inherit; cursor: pointer; }
+.fill-card .t { display: block; font-family: var(--serif); font-size: 18px; font-weight: 600; }
+.fill-card .sub { display: block; font-size: 14px; opacity: .78; margin-top: 2px; }
+.fill-row { padding: 14px 0; border-top: 1px solid var(--line); }
+.fill-row[hidden] { display: none; }
+.fill-row .h { display: flex; align-items: baseline; gap: 8px; font-size: 15px; }
+.fill-row .h span { color: var(--muted); font-size: 13px; flex: 1; }
+.fill-row .h .linkbtn { font-size: 13px; padding: 4px 0; }
+.fill-row .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+.fill-row .chips button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 12px; padding: 8px 12px; font: inherit; font-size: 14px; cursor: pointer; text-align: left; max-width: 100%; }
+.fill-row .chips button i { display: block; font-style: normal; font-size: 12px; color: var(--muted); }
+.fill-row .chips button.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.fill-row .chips button.on i { color: inherit; opacity: .7; }
+.fill-row .chips button[data-other] { border-style: dashed; color: var(--muted); }
+.fill-row .wrap-rate button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.fill-save { position: sticky; bottom: 0; background: var(--paper); padding: 10px 0 4px; }
+.fill-save .btn:disabled { opacity: .45; }
 .night-line { display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; margin: 4px 0 14px; padding: 12px 14px; border: 0; border-left: 3px solid var(--found);
   background: color-mix(in srgb, var(--found) 7%, transparent); border-radius: 0 12px 12px 0; text-align: left; color: var(--ink); font: inherit; cursor: pointer; }
 .night-line .t { flex: 1; min-width: 0; font-family: var(--serif); font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; }
@@ -1191,7 +1209,37 @@ function trackStays(k) {
     return { lat: +lat, lng: +lng, a, b, from: f ? f.time : '', to: t2 ? t2.time : '', min: Math.round((b - a) / 60), i, track: k.id };
   }).filter(x => isFinite(x.lat) && x.min > 0);
 }
-const dayStays = (tripId, d) => tracksFor(tripId, d).flatMap(trackStays);
+/** Every place a trip's recordings saw you stop, in order: {lat, lng, a, b (epoch s), from, to (clock), min, day}.
+    Three sources: the pauses kept inside each walk; the long ones (45+ min) that split a recording, which show up as the time between
+    one piece ending and the next starting at the same spot; and the wait between a walk and a ride. Neighbouring bits at one spot
+    (the GPS shifts indoors) are joined into one. */
+let pauseMemo = { key: '', list: [] };
+function tripPauses(tripId) {
+  const ks = (db.tracks || []).filter(k => k.trip_id === tripId && k.start && k.end).sort((a, b) => String(a.start).localeCompare(String(b.start)));
+  const key = tripId + ks.map(k => k.id + k.end + (k.stays || '').length).join();
+  if (pauseMemo.key === key) return pauseMemo.list;
+  const raw = ks.flatMap(trackStays), base = id => String(id).split('_').slice(0, 2).join('_');
+  for (let j = 1; j < ks.length; j++) {
+    const A = ks[j - 1], B = ks[j], a = Date.parse(A.end) / 1000, b = Date.parse(B.start) / 1000, pa = trackPts(A).slice(-1)[0], pb = trackPts(B)[0];
+    if (!pa || !pb || !(b - a >= 240) || b - a > (base(A.id) === base(B.id) ? 36 : 6) * 3600 || meters(pa, pb) > 120) continue;
+    raw.push({ lat: (pa.lat + pb.lat) / 2, lng: (pa.lng + pb.lng) / 2, a, b });
+  }
+  raw.sort((x, y) => x.a - y.a);
+  const out = [], tz = (tripById(tripId) || {}).timezone;
+  raw.forEach(x => {
+    const l = out[out.length - 1];
+    if (l && x.a - l.b < 600 && meters(l, x) < 80) {
+      const w1 = l.b - l.a, w2 = Math.max(1, x.b - x.a); l.lat = (l.lat * w1 + x.lat * w2) / (w1 + w2); l.lng = (l.lng * w1 + x.lng * w2) / (w1 + w2); l.b = Math.max(l.b, x.b);
+    } else out.push({ lat: x.lat, lng: x.lng, a: x.a, b: x.b });
+  });
+  const rides = ks.filter(isRide);
+  const list = out.map(x => { const f = dayClockIn(x.a * 1000, tz) || {}, g = dayClockIn(x.b * 1000, tz) || {};
+    const next = rides.find(k => { const s = Date.parse(k.start) / 1000; return s >= x.b - 60 && s <= x.b + 180; }), prev = ks.filter(k => Date.parse(k.end) / 1000 <= x.a + 90).slice(-1)[0];
+    return { ...x, day: f.day, from: f.time, to: g.time, min: Math.round((x.b - x.a) / 60), night: f.day !== g.day, waiting: !!next, by: prev && isRide(prev) ? prev.kind : '' }; }).filter(x => x.min > 0);
+  pauseMemo = { key, list };
+  return list;
+}
+const dayStays = (tripId, d) => tripPauses(tripId).filter(x => x.day === d);
 /** The pause on a recorded walk that matches a logged stop: near the place (indoors and under trees GPS is off by tens of
     metres) and, if the stop has a time, around that time. Untimed stops take the longest pause near them. */
 function gpsStayFor(tripId, d, stop) {
@@ -1203,25 +1251,98 @@ function gpsStayFor(tripId, d, stop) {
   if (!c.length) return null;
   return stop.time ? c.sort((x, y) => near(x) - near(y))[0] : c.sort((x, y) => y.min - x.min)[0];
 }
-/** Pauses of 8+ minutes that no logged stop accounts for, away from where you're staying: places you might want to add. */
+/** Stops of 8+ minutes that nothing you logged accounts for: not where you're staying, not a short wait for a train, not a night's sleep. */
 function unloggedPauses(t, d) {
-  const skip = new Set(store.get('th_pause_skip', []));
+  const skip = new Set(store.get('th_pause_skip', []).map(x => String(x).split(':').pop())), never = store.get('th_pause_never', []);
   const logged = logsFor(t.id, d).filter(l => !isWander(l) && hasCoords(l));
-  const taken = new Set(logged.map(l => gpsStayFor(t.id, d, l)).filter(Boolean).map(x => x.track + ':' + x.i));
+  const taken = new Set(logged.map(l => gpsStayFor(t.id, d, l)).filter(Boolean).map(x => x.a));
   const homes = itemsFor(t.id).filter(i => isStay(i) && hasCoords(i));
-  return dayStays(t.id, d).filter(x => x.min >= 8 && !taken.has(x.track + ':' + x.i) && !skip.has(x.track + ':' + x.a) &&
-    !homes.some(h => meters(h, x) < 120) && !logged.some(l => meters(l, x) < 40));
+  // untimed stops, and stops logged a while after getting there, still count when they're at the same spot in the same hours
+  const same = x => logged.some(l => meters(l, x) < 40 && (!l.time || (minsOf(l.time) >= minsOf(x.from) - 20 && minsOf(l.time) <= minsOf(x.to) + 20)));
+  return dayStays(t.id, d).filter(x => x.min >= 8 && !x.night && !(x.waiting && x.min < 20) && !taken.has(x.a) && !skip.has(String(x.a)) &&
+    !never.some(n => meters(n, x) < 60) && !homes.some(h => meters(h, x) < 120) && !same(x));
 }
-async function addPause(t, d, x) {
-  const tops = topLogs(t.id, d);
-  const seq = tops.length ? seqForTime(tops, x.from) : 0;
-  const named = await hereName({ lat: x.lat, lng: x.lng });
-  const title = (named && named.title) || 'Paused here';
-  const l = { id: uid('lg'), trip_id: t.id, day: d, seq: String(seq), time: x.from, title, origin: 'found', mode: 'walk', lat: x.lat, lng: x.lng,
-    city: named ? named.city : '', note: '', logged_at: new Date().toISOString(), timezone: t.timezone || '', _pending: true };
-  queue('addLog', { id: l.id, trip: t.id, day: d, seq: l.seq, time: l.time, title, lat: l.lat, lng: l.lng, city: l.city, mode: 'walk', logged_at: l.logged_at, timezone: l.timezone },
-    () => db.log.push(l));
-  toast(`Added ${title}, ${fmtTime(x.from)}. Tap it to rename it or pick the right place.`);
+
+/* ---------- Fill in my day (Dec 2026): "I'm here" says where; the recording says when you got there and left, and finds what you forgot ---------- */
+function fillCard(t, d) {
+  const n = unloggedPauses(t, d).length;
+  return n ? `<button class="fill-card" data-fill="${esc(d)}"><span class="t">Fill in ${d === logNow().day ? 'my day' : 'this day'}</span><span class="sub">You stopped at ${n === 1 ? 'one place' : n + ' places'} you haven’t logged</span></button>` : '';
+}
+const nearMemo = new Map();
+/** Google's places around a pause, closest first (remembered while the app is open). */
+async function placesAround(x) {
+  const key = x.lat.toFixed(4) + ',' + x.lng.toFixed(4);
+  if (nearMemo.has(key)) return nearMemo.get(key);
+  let list = [];
+  for (const radius of [60, 150]) { list = await api('nearby', { lat: x.lat, lng: x.lng, radius }) || []; if (list.length >= 4) break; }
+  const seen = new Set(); list = list.filter(n => { const k = String(n.title || '').toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+  nearMemo.set(key, list);
+  return list;
+}
+function openFill(t, d) {
+  const rows = unloggedPauses(t, d).map(x => {
+    // places of yours right here come first: saved for the trip, or logged on another day (the pool you keep going back to)
+    const mine = [], add = (o, m) => { if (!mine.some(q => q.title === o.title)) mine.push({ ...o, m }); };
+    db.log.filter(l => l.trip_id === t.id && hasCoords(l) && !isWander(l) && l.title && meters(l, x) < 45).forEach(l => add({ title: l.title, log: l }, meters(l, x)));
+    itemsFor(t.id).filter(i => i.kind !== 'fixed' && !isSuggestion(i) && hasCoords(i) && meters(i, x) < 60).forEach(i => { const o = mine.find(q => q.title === i.title); if (o) o.item = i; else add({ title: i.title, item: i }, meters(i, x)); });
+    mine.sort((p, q) => p.m - q.m);
+    return { x, opts: mine.slice(0, 3), pick: mine[0] || null, rating: '', gone: false, loading: true };
+  });
+  if (!rows.length) return toast('Nothing left to fill in');
+  openSheet(`<h3>Fill in ${d === logNow().day ? 'my day' : 'this day'}</h3>
+    <p class="hint" style="margin-top:-4px">${esc(fmtDay(d))}. Places your recording saw you stop. Pick a name to keep one; leave the rest.</p>
+    <div id="fl-rows"></div><div class="btnrow fill-save"><button class="btn" id="fl-save">Save</button></div>`, sh => {
+    const box = $('#fl-rows', sh), btn = $('#fl-save', sh);
+    const count = () => { const n = rows.filter(r => !r.gone && r.pick).length; btn.textContent = n ? `Save ${n} stop${n === 1 ? '' : 's'}` : 'Pick a place to keep'; btn.disabled = !n; };
+    const drawRow = k => {
+      const r = rows[k], el = box.children[k]; if (!el) return;
+      el.hidden = r.gone; el.className = 'fill-row' + (r.pick ? ' on' : '');
+      el.innerHTML = `<div class="h"><b>${esc(fmtTime(r.x.from))}–${esc(fmtTime(r.x.to))}</b><span>${esc(fmtMins(r.x.min))}</span><button class="linkbtn quiet" data-no>Not a stop</button></div>
+        <div class="chips">${r.opts.map((o, i) => `<button data-o="${i}" class="${r.pick === o ? 'on' : ''}">${esc(o.title)}${o.near && o.near.category ? `<i>${esc(o.near.category)}</i>` : ''}</button>`).join('')}
+          ${r.loading ? '<span class="hint">Looking around…</span>' : ''}<button data-other>Something else</button></div>
+        ${r.typing ? `<div class="field" style="margin:8px 0 0"><input data-name placeholder="What was here?" value="${esc(r.pick && r.pick.typed ? r.pick.title : '')}"></div>` : ''}
+        ${r.pick ? `<div class="wrap-rate" style="margin-top:8px">${RATINGS.map(([v, n]) => `<button data-r="${v}" class="${r.rating === v ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>` : ''}`;
+      $$('[data-o]', el).forEach(b => b.onclick = () => { const o = r.opts[+b.dataset.o]; r.pick = r.pick === o ? null : o; r.typing = false; drawRow(k); count(); });
+      $$('[data-r]', el).forEach(b => b.onclick = () => { r.rating = r.rating === b.dataset.r ? '' : b.dataset.r; drawRow(k); });
+      $('[data-other]', el).onclick = () => { r.typing = true; r.pick = null; drawRow(k); count(); $('[data-name]', el).focus(); };
+      const inp = $('[data-name]', el);
+      // typing doesn't redraw the row (that would close the keyboard); the ratings show up when you leave the box
+      if (inp) { inp.oninput = () => { const v = inp.value.trim(); r.pick = v ? { title: v, typed: true } : null; count(); }; inp.onchange = () => drawRow(k); }
+      $('[data-no]', el).onclick = () => {
+        store.set('th_pause_skip', store.get('th_pause_skip', []).concat(['p:' + r.x.a]).slice(-300)); r.gone = true; r.pick = null; drawRow(k); count();
+        toast('Left out', { action: 'Never ask here', ms: 5000, onAction: () => { store.set('th_pause_never', store.get('th_pause_never', []).concat([{ lat: r.x.lat, lng: r.x.lng }]).slice(-60)); rows.forEach((q, i) => { if (!q.gone && meters(q.x, r.x) < 60) { q.gone = true; q.pick = null; drawRow(i); } }); count(); } });
+        if (rows.every(q => q.gone)) { closeSheet(); render(); }
+      };
+    };
+    box.innerHTML = rows.map(() => '<div class="fill-row"></div>').join('');
+    rows.forEach((r, k) => drawRow(k)); count();
+    (async () => {
+      for (let k = 0; k < rows.length; k++) {
+        const r = rows[k]; if (!sh.isConnected) return;
+        try { if (navigator.onLine && (db.places || (cfg && cfg.demo))) (await placesAround(r.x)).filter(n => !r.opts.some(o => o.title === n.title)).slice(0, 5 - Math.min(2, r.opts.length)).forEach(n => r.opts.push({ title: n.title, near: n })); } catch (e) {}
+        r.loading = false;
+        const inp = $('[data-name]', box.children[k]); if (!(inp && inp === document.activeElement)) drawRow(k);
+      }
+    })();
+    btn.onclick = () => {
+      const keep = rows.filter(r => !r.gone && r.pick);
+      keep.forEach(r => addFill(t, d, r));
+      closeSheet(); render(); toast(`Added ${keep.length} stop${keep.length === 1 ? '' : 's'}`);
+    };
+  });
+}
+/** One kept pause → an ordinary stop, in its place in the day, stamped with when you got there. */
+function addFill(t, d, { x, pick, rating }) {
+  const tops = topLogs(t.id, d), item = pick.item || (pick.log && pick.log.item_id ? itemById(pick.log.item_id) : null), src = item || pick.near || pick.log || {};
+  const kept = item ? { item_id: item.id } : {};
+  const l = { id: uid('lg'), trip_id: t.id, day: d, seq: String(tops.length ? seqForTime(tops, x.from) : 0), time: x.from, title: pick.title, origin: item ? 'planned' : 'found',
+    mode: { train: 'train', bus: 'transit', car: 'car', ride: 'transit' }[x.by] || 'walk', lat: hasCoords(src) ? +src.lat : x.lat, lng: hasCoords(src) ? +src.lng : x.lng, place_id: src.place_id || '',
+    address: src.address || '', city: src.city || '', maps_url: src.maps_url || '', category: src.category || '', rating, note: '', here_lat: x.lat, here_lng: x.lng,
+    logged_at: new Date(x.a * 1000).toISOString(), timezone: t.timezone || '', ...kept, _pending: true };
+  queue('addLog', { id: l.id, trip: t.id, day: d, seq: l.seq, time: l.time, title: l.title, mode: l.mode, lat: l.lat, lng: l.lng, place_id: item ? undefined : l.place_id || undefined,
+    address: l.address, city: l.city, maps_url: l.maps_url, category: l.category, here_lat: l.here_lat, here_lng: l.here_lng, logged_at: l.logged_at, timezone: l.timezone, ...kept },
+    () => { db.log.push(l); if (item && item.status !== 'done') item.status = 'done'; });
+  if (rating) queue('updateLog', { id: l.id, patch: { rating } }, () => { const o = db.log.find(q => q.id === l.id); if (o) o.rating = rating; });
 }
 /** A little drawing of the walk's shape, for its row in the Log. */
 function trackSvg(k, w = 64, h = 48) {
@@ -1240,12 +1361,9 @@ function trackMeta(k) {
     +k.climb_m >= 10 ? '↑ ' + Math.round(+k.climb_m) + ' m' : ''].filter(Boolean).join(' · ');
 }
 function walksBlock(t, d) {
-  const ks = tracksFor(t.id, d).concat(ridesFor(t.id, d)).sort((a, b) => String(a.start).localeCompare(String(b.start))), pauses = unloggedPauses(t, d);
+  const ks = tracksFor(t.id, d).concat(ridesFor(t.id, d)).sort((a, b) => String(a.start).localeCompare(String(b.start)));
   return ks.map(k => `<div class="walk-row ${isRide(k) ? 'ride' : ''} ${k._pending ? 'pending' : ''}" data-track="${esc(k.id)}">${trackSvg(k)}
-      <span class="body"><span class="title">${esc(trackLabel(k))}</span><span class="meta">${esc(trackMeta(k))}</span>${k.kind === 'ride' ? `<span class="ride-q">${RIDE_KINDS.map(([v, n]) => `<button data-ridekind="${esc(k.id)}" data-k="${v}">${n}</button>`).join('')}</span>` : ''}</span></div>` +
-    pauses.filter(x => x.track === k.id).map(x => `<div class="pause-row"><span class="dot" aria-hidden="true"></span>
-      <span class="what">Paused ${esc(fmtMins(x.min))} · ${esc(fmtTime(x.from))}</span>
-      <button class="linkbtn" data-pauseadd="${esc(k.id)}:${x.i}">Add as a stop</button><button class="linkbtn quiet" data-pauseskip="${esc(k.id)}:${x.a}" aria-label="Not a stop">✕</button></div>`).join('')).join('') +
+      <span class="body"><span class="title">${esc(trackLabel(k))}</span><span class="meta">${esc(trackMeta(k))}</span>${k.kind === 'ride' ? `<span class="ride-q">${RIDE_KINDS.map(([v, n]) => `<button data-ridekind="${esc(k.id)}" data-k="${v}">${n}</button>`).join('')}</span>` : ''}</span></div>`).join('') +
     `<label class="linkbtn walk-add">${ks.length ? 'Add another recorded walk' : 'Add a recorded walk (.gpx)'}<input type="file" data-gpx="${esc(d)}" hidden></label>`;
 }
 /** A .gpx file picked on the phone: worked out here, so only the small simplified path is queued for the Sheet. */
@@ -1625,10 +1743,9 @@ function liveTrip() {
 function navView(active) {
   const lt = cfg ? liveTrip() : null, st = lt ? stayForDay(lt.id, logNow().day) : null;
   document.body.classList.toggle('live-dock', !!lt);
-  const quick = lt ? `<div class="quick${st ? ' four' : ''}">
+  // no On my way / Wandering here any more (Dec 2026): having to log leaving bothered Tyler, and the recording knows. Both are in the Log.
+  const quick = lt ? `<div class="quick">
       <button class="go" data-act="qhere">I’m here</button>
-      <button data-act="qwander">Wandering</button>
-      <button data-act="qonway">On my way</button>
       ${st ? `<button data-act="qhome">${esc(homeLabel(st).replace('Back at the ', 'Back at '))}</button>` : ''}
     </div>` : '';
   return `<nav class="tabs${lt ? ' live' : ''}">${quick}
@@ -2158,7 +2275,7 @@ function logContent(t) {
     const nSnd = kept.filter(a => a.kind === 'sound').length, nSouv = kept.filter(a => a.kind === 'souvenir').length;
     // the thumbnail says "photos"; sounds and souvenirs get a word, early so it isn't cut off
     const keptLine = [nSnd ? (nSnd === 1 ? '♪ sound' : `♪ ${nSnd} sounds`) : '', nSouv ? 'brought home' : ''].filter(Boolean).join(' · ');
-    const gs = tracksFor(t.id, d).length ? gpsStayFor(t.id, d, l) : null;
+    const gs = gpsStayFor(t.id, d, l);
     const meta = [l.time ? fmtTime(l.time) : gs ? '~' + fmtTime(gs.from) : '', gs ? fmtMins(gs.min) + ' here' : '', l.category === PICKUP_CAT ? 'picked up here' : '', keptLine, l.city, l.note].filter(Boolean).join(' · ');
     const rb = rateBadge(l);
     list += `<div class="entry ${l._pending ? 'pending' : ''}" data-log="${esc(l.id)}">
@@ -2181,7 +2298,9 @@ function logContent(t) {
       <button class="btn" data-act="here">${d === logNow().day ? 'I’m here' : 'Add a stop'}</button>
       <button class="btn ghost" data-act="wander">Out wandering</button>
     </div>`}
+    ${docked ? '<div style="display:flex;justify-content:center;gap:14px;margin-top:4px"><button class="linkbtn quiet" data-act="qonway">On my way</button><button class="linkbtn quiet" data-act="qwander">Out wandering</button></div>' : ''}
     ${homeStay && !docked ? `<div class="log-actions" style="margin-top:0"><button class="btn ghost" data-act="home">${esc(homeLabel(homeStay))}</button></div>` : ''}
+    ${fillCard(t, d)}
     ${nightCard(t, d)}
     ${wrap || `<div style="text-align:center;margin:-2px 0 6px"><button class="linkbtn" data-act="review">Review plan${toReview ? ` (${toReview})` : ''}</button></div>`}
     ${list}
@@ -2278,8 +2397,8 @@ function recapData(t, frame) {
           category: l.category || (it && it.category) || '', key: l.item_id || l.place_id || `${l.title}|${(+l.lat).toFixed(3)},${(+l.lng).toFixed(3)}`,
           wandered: !!pendW, wanderFrom: pendW ? pendW.time || '' : '', icon: l.icon || '' });
         // a recorded walk saw you stand here: that's how long you stayed (and when, if you didn't log a time)
-        const gs = tracksFor(t.id, d).length ? gpsStayFor(t.id, d, l) : null;
-        if (gs) { s.dwell = gs.min; if (!s.time) s.time = gs.from; s.gps = true; }
+        const gs = gpsStayFor(t.id, d, l);
+        if (gs) { s.dwell = gs.min; s.arr = gs.from; if (!s.time) s.time = gs.from; s.gps = true; }
         // time spent at the stop before: until a wander/On my way if one was logged, else until this stop (capped by what the place could hold)
         if (prev) endDwell(prev, prev.wanderAt || s.time, !!prev.wanderAt);
         pendW = null; seq.push(s); prev = s;
@@ -2343,7 +2462,7 @@ function recapData(t, frame) {
   });
   let wandered = 0;
   // a wander inside a recorded walk isn't off the map any more: the walk shows where you went
-  stops.forEach(s => { if (s.wandered && s.wanderFrom && s.time && !inRecordedWalk(t.id, s.day, s.time)) { const m = minsOf(s.time) - minsOf(s.wanderFrom); if (m > 0 && m < 12 * 60) wandered += m; } });
+  stops.forEach(s => { if (s.wandered && s.wanderFrom && s.time && !inRecordedWalk(t.id, s.day, s.arr || s.time)) { const m = minsOf(s.time) - minsOf(s.wanderFrom); if (m > 0 && m < 12 * 60) wandered += m; } });
   // recorded walks (real paths from a GPS tracker), for the days and area in the frame
   const walks = [];
   if (lived || tracksOf(t.id).length) days.filter(ft.inDay).forEach(d => tracksFor(t.id, d).forEach(k => {
@@ -3051,7 +3170,7 @@ function drawPoster(canvas, t, data, prefs, ground, credits) {
       const mode = b.mode || guessMode(a, b);
       if (b.ride && rideDrawn.has(b.ride)) return;
       // the recorded walk already draws this leg (or this wander) for real
-      if ((b.wandered || mode === 'walk') && walkCovers(tr.day, b.time)) return;
+      if ((b.wandered || mode === 'walk') && walkCovers(tr.day, b.arr || b.time)) return;
       const A0 = P(a), B0 = P(b), inA = inDrawing(A0), inB = inDrawing(B0);
       if (!inA && !inB) return;
       // the walk home isn't part of the story: the square already says where home is
@@ -4685,7 +4804,7 @@ function drawMap(t, layer) {
     const legSeq = (st ? [st, ...seq] : seq);
     if (tracksFor(t.id, d).length || ridesFor(t.id, d).length) {
       for (let k = 1; k < legSeq.length; k++) if ((legSeq[k].mode || '') !== 'walk' && rideBetween(t.id, d, legSeq[k - 1].time, legSeq[k].time)) legSeq[k] = { ...legSeq[k], _cut: true };
-      for (let k = 1; k < legSeq.length; k++) if (inRecordedWalk(t.id, d, legSeq[k].time) && (legSeq[k].mode || 'walk') === 'walk') legSeq[k] = { ...legSeq[k], _cut: true };
+      for (let k = 1; k < legSeq.length; k++) if (inRecordedWalk(t.id, d, (gpsStayFor(t.id, d, legSeq[k]) || {}).from || legSeq[k].time) && (legSeq[k].mode || 'walk') === 'walk') legSeq[k] = { ...legSeq[k], _cut: true };
       const parts = []; let cur = [];
       legSeq.forEach(x => { if (x._cut) { if (cur.length) parts.push(cur); cur = [x]; } else cur.push(x); });
       if (cur.length) parts.push(cur);
@@ -4782,13 +4901,7 @@ function bindCommon() {
     const kind = el.dataset.k; queue('updateTrack', { id: k.id, patch: { kind } }, () => { k.kind = kind; }); render();
   });
   $$('[data-track]').forEach(el => el.onclick = e => { e.stopPropagation(); openTrack(el.dataset.track); });
-  $$('[data-pauseadd]').forEach(el => el.onclick = e => {
-    e.stopPropagation(); const [id, i] = el.dataset.pauseadd.split(':'); const k = (db.tracks || []).find(x => x.id === id); if (!k) return;
-    const x = trackStays(k).find(p => String(p.i) === i); if (x) addPause(tripById(r.id), k.day, x);
-  });
-  $$('[data-pauseskip]').forEach(el => el.onclick = e => {
-    e.stopPropagation(); store.set('th_pause_skip', store.get('th_pause_skip', []).concat([el.dataset.pauseskip]).slice(-300)); render();
-  });
+  $$('[data-fill]').forEach(el => el.onclick = () => openFill(tripById(r.id), el.dataset.fill));
   $$('[data-gpx]').forEach(el => el.onchange = () => { const f = el.files && el.files[0]; el.value = ''; addTrackFile(tripById(r.id), el.dataset.gpx, f); });
   $$('[data-maplived]').forEach(el => el.onclick = () => { ui.mapDay = el.dataset.maplived; ui.mapLayer = 'lived'; location.hash = `#/trip/${encodeURIComponent(r.id)}/map`; });
   $$('[data-logday]').forEach(el => el.onclick = () => {
