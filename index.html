@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Travel Hub</title>
-<meta name="theme-color" content="#f4efe5" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#171513" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -15,16 +15,16 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@200;300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
 <style>
 :root {
-  --paper: #f4efe5;
-  --card: #fffdf8;
-  --ink: #1f1b16;
-  --muted: #7a7064;
-  --line: #e4dccd;
+  --paper: #ffffff;
+  --card: #ffffff;
+  --ink: #1a1a1a;
+  --muted: #6b6b6b;
+  --line: #e2e2df;
   --accent: #b9532c;
   --accent-ink: #ffffff;
   --fixed: #2f4b6e;
@@ -34,16 +34,16 @@
   --tour: #1f7a6d;
   --her: #6a58a8;
   --warn: #b0661c;
-  --shadow: 0 1px 2px rgba(40,30,15,.06), 0 4px 14px rgba(40,30,15,.06);
-  --radius: 14px;
-  --serif: "Fraunces", Georgia, "Times New Roman", serif;
-  --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --shadow: none;
+  --radius: 3px; --r: 3px;
+  --jost: Jost, Futura, "Century Gothic", "Hiragino Sans", sans-serif;
+  --serif: var(--jost);   /* headings: the same type, thin */
+  --sans: var(--jost);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --paper: #171513; --card: #221f1b; --ink: #f1ebe0; --muted: #a39887; --line: #35302a;
+    --paper: #121212; --card: #121212; --ink: #ececea; --muted: #9b9b98; --line: #2e2e2d;
     --her: #b9a8ec; --accent: #e0774b; --fixed: #8fb0d8; --place: #e0774b; --idea: #a9bd72; --found: #c49ad6; --tour: #5cc2b1; --warn: #e3a35a;
-    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 14px rgba(0,0,0,.25);
   }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -60,7 +60,7 @@ a { color: var(--accent); }
   padding: calc(10px + env(safe-area-inset-top)) 16px 10px; display: flex; align-items: center; gap: 10px;
   border-bottom: 1px solid transparent; }
 .top.scrolled { border-bottom-color: var(--line); }
-.top h1 { font-family: var(--serif); font-weight: 600; font-size: 22px; margin: 0; flex: 1; letter-spacing: -.01em;
+.top h1 { font-family: var(--serif); font-weight: 300; font-size: 25px; margin: 0; flex: 1; letter-spacing: .01em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .iconbtn { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: var(--card);
   display: grid; place-items: center; cursor: pointer; flex: none; padding: 0; }
@@ -70,17 +70,24 @@ a { color: var(--accent); }
 .dot.pending { background: #d8a136; } .dot.offline { background: var(--muted); }
 
 main { padding: 6px 16px 24px; max-width: 720px; margin: 0 auto; }
-.section-title { font-family: var(--serif); font-size: 15px; font-weight: 600; color: var(--muted);
+.section-title { font-family: var(--serif); font-size: 17px; font-weight: 300; color: var(--muted);
   margin: 22px 2px 10px; display: flex; align-items: baseline; gap: 8px; }
 .section-title .count { font-family: var(--sans); font-size: 12px; font-weight: 500; }
 
 /* ---------- trip cards ---------- */
-.trip-card { position: relative; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow);
-  padding: 18px 18px 16px 22px; margin-bottom: 12px; cursor: pointer; overflow: hidden; border: 1px solid var(--line); }
-.trip-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--hue); }
-.trip-card h2 { font-family: var(--serif); font-weight: 600; font-size: 24px; margin: 0 0 2px; letter-spacing: -.01em; }
-.trip-card .dest { color: var(--muted); font-size: 14px; }
-.trip-card .row { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; gap: 10px; flex-wrap: wrap; }
+.list-h { font: 200 36px/1.1 var(--jost); letter-spacing: .04em; margin: 22px 0 12px; }
+.trip-card { display: flex; gap: 16px; border-top: 1px solid var(--line); padding: 16px 0 20px; cursor: pointer; }
+.trip-card .txt { flex: 1; min-width: 0; }
+.trip-card h2 { font-weight: 300; font-size: 29px; line-height: 1.12; margin: 0 0 3px; letter-spacing: .01em; }
+.trip-card .dest { color: var(--muted); font-size: 15px; }
+.trip-card .row { display: flex; align-items: center; margin-top: 10px; gap: 10px; flex-wrap: wrap; }
+.trip-card .chip { background: none; border: 1px solid var(--accent); color: var(--accent); } .trip-card .chip.now { background: var(--accent); color: var(--accent-ink); }
+.land { flex: none; width: 104px; height: 104px; object-fit: contain; }
+.land-w { position: relative; flex: none; min-width: 44px; min-height: 44px; } .land-w button { position: absolute; right: -8px; bottom: -8px; width: 44px; height: 44px; border: 0; padding: 0; background: none; color: var(--ink); cursor: pointer; display: grid; place-items: center; }
+.land-w button svg { width: 26px; height: 26px; padding: 6px; box-sizing: border-box; border-radius: 50%; background: var(--paper); border: 1px solid var(--line); }
+.st-edit { display: block; margin: 6px 0 0 auto; padding: 6px 0; font-weight: 400; color: var(--muted); }
+#cv { display: block; width: min(100%, 46vh); margin: 0 auto; aspect-ratio: 1; touch-action: none; cursor: grab; } .cv-zoom { display: flex; align-items: center; gap: 14px; margin: 10px 0 14px; font-size: 14px; color: var(--muted); white-space: nowrap; } .cv-zoom input { flex: 1; accent-color: var(--ink); }
+.quiet-row { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: 15px 0; font-size: 17px; font-weight: 300; cursor: pointer; color: var(--ink); }
 .dates { font-size: 14px; }
 .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; padding: 4px 9px;
   border-radius: 999px; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); white-space: nowrap; }
@@ -91,9 +98,9 @@ main { padding: 6px 16px 24px; max-width: 720px; margin: 0 auto; }
 /* ---------- trip header + tabs ---------- */
 .trip-head { padding: 2px 2px 0; }
 .trip-head .row { display: flex; gap: 6px; flex-wrap: wrap; }
-.subtabs { display: flex; background: color-mix(in srgb, var(--ink) 7%, transparent); border-radius: 12px; padding: 3px; margin: 12px 0 4px; }
-.subtabs button { flex: 1; border: 0; background: none; padding: 8px 4px; border-radius: 9px; font-size: 14px; font-weight: 500; cursor: pointer; color: var(--muted); }
-.subtabs button.on { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
+.subtabs { display: flex; gap: 20px; border-bottom: 1px solid var(--line); margin: 12px 0 4px; }
+.subtabs button { border: 0; background: none; padding: 9px 0; font-size: 16px; font-weight: 300; cursor: pointer; color: var(--muted); }
+.subtabs button.on { color: var(--ink); font-weight: 500; box-shadow: inset 0 -2px var(--accent); }
 /* chapter chips + Days/Map/Saved/Log stay put under the header while the page scrolls */
 .trip-bar { position: sticky; top: var(--top-h, 58px); z-index: 4; margin: 0 -16px; padding: 0 16px 2px;
   background: color-mix(in srgb, var(--paper) 96%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
@@ -116,7 +123,7 @@ main { padding: 6px 16px 24px; max-width: 720px; margin: 0 auto; }
 
 /* ---------- item cards ---------- */
 .item { display: flex; gap: 12px; align-items: flex-start; background: var(--card); border: 1px solid var(--line);
-  border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; cursor: pointer; }
+  border-radius: var(--r); padding: 12px 14px; margin-bottom: 8px; cursor: pointer; }
 .item .mark { width: 10px; height: 10px; border-radius: 3px; background: var(--c); margin-top: 6px; flex: none; }
 .item.kind-idea .mark { border-radius: 50%; background: transparent; border: 2px solid var(--c); }
 .item .body { flex: 1; min-width: 0; }
@@ -129,13 +136,13 @@ main { padding: 6px 16px 24px; max-width: 720px; margin: 0 auto; }
 .warn { color: var(--warn); font-weight: 600; }
 
 .empty { text-align: center; color: var(--muted); padding: 36px 20px; font-size: 14px; line-height: 1.5; }
-.empty .big { font-family: var(--serif); font-size: 20px; color: var(--ink); margin-bottom: 6px; }
+.empty .big { font-family: var(--serif); font-size: 22px; color: var(--ink); margin-bottom: 6px; }
 
 /* ---------- days ---------- */
 .day { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); margin-top: 14px; overflow: hidden; }
 .day.today { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
 .day-h { display: flex; align-items: center; gap: 10px; padding: 12px 14px 8px; }
-.day-h .d { font-family: var(--serif); font-size: 18px; font-weight: 600; }
+.day-h .d { font-family: var(--serif); font-size: 20px; font-weight: 300; }
 .day-h .n { font-size: 12px; color: var(--muted); font-weight: 500; }
 .day-h .sp { flex: 1; }
 .linkbtn { border: 0; background: none; color: var(--accent); font-size: 13px; font-weight: 600; padding: 6px 4px; cursor: pointer; }
@@ -163,35 +170,35 @@ main { padding: 6px 16px 24px; max-width: 720px; margin: 0 auto; }
 .sun b { color: var(--ink, inherit); font-weight: 600; }
 .sun .len { opacity: .85; }
 .moves { display: flex; gap: 4px; flex: none; }
-.moves button { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--paper); cursor: pointer; padding: 0; font-size: 14px; }
+.moves button { width: 30px; height: 30px; border-radius: var(--r); border: 1px solid var(--line); background: var(--paper); cursor: pointer; padding: 0; font-size: 14px; }
 .moves button:disabled { opacity: .3; }
 
 /* ---------- travelogue ---------- */
 .log-head { display: flex; align-items: baseline; gap: 10px; margin: 16px 2px 4px; }
-.log-head .d { font-family: var(--serif); font-size: 22px; font-weight: 600; }
+.log-head .d { font-family: var(--serif); font-size: 25px; font-weight: 300; }
 .log-head .s { font-size: 13px; color: var(--muted); }
 .log-actions { display: flex; gap: 10px; margin: 12px 0 6px; }
 .log-actions .btn { flex: 1; }
-.wander-row { display: flex; align-items: center; gap: 10px; margin: 4px 0; padding: 8px 14px; border: 1px dashed var(--line); border-radius: 12px;
+.wander-row { display: flex; align-items: center; gap: 10px; margin: 4px 0; padding: 8px 14px; border: 1px dashed var(--line); border-radius: var(--r);
   color: var(--muted); font-size: 14px; cursor: pointer; }
 .wander-row .squig { font-size: 18px; line-height: 1; color: var(--found); }
 .wander-row .moves { margin-left: auto; }
-.totals-row { display: flex; align-items: flex-start; gap: 10px; margin: 12px 0 4px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px;
+.totals-row { display: flex; align-items: flex-start; gap: 10px; margin: 12px 0 4px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r);
   font-size: 14px; line-height: 1.5; color: var(--ink); cursor: pointer; background: var(--card); }
 .totals-row b { font-weight: 600; }
 .totals-row.empty { border-style: dashed; background: none; color: var(--muted); }
 .totals-row .sub { display: block; font-size: 12px; }
-.walk-row { display: flex; align-items: center; gap: 12px; margin: 8px 0 4px; padding: 8px 14px 8px 8px; border: 1px solid var(--line); border-radius: 12px;
+.walk-row { display: flex; align-items: center; gap: 12px; margin: 8px 0 4px; padding: 8px 14px 8px 8px; border: 1px solid var(--line); border-radius: var(--r);
   background: var(--card); cursor: pointer; }
 .walk-row.pending { opacity: .6; }
 .ride-q { display: flex; gap: 6px; margin-top: 6px; }
 .ride-q button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 6px 13px; font: inherit; font-size: 13px; cursor: pointer; }
 .walk-row.ride .walk-svg { color: var(--fixed); background: color-mix(in srgb, var(--fixed) 8%, transparent); }
 .walk-row.ride .walk-svg path { stroke-dasharray: 4 3; }
-.walk-row .walk-svg { flex: none; color: var(--found); background: color-mix(in srgb, var(--found) 8%, transparent); border-radius: 8px; }
+.walk-row .walk-svg { flex: none; color: var(--found); background: color-mix(in srgb, var(--found) 8%, transparent); border-radius: var(--r); }
 .walk-row.tl { border-style: dashed; background: none; }
 .walk-row.tl .walk-svg { opacity: .62; }
-.tl-days { margin: 10px 0 14px; max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+.tl-days { margin: 10px 0 14px; max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--r); }
 .tl-days label { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-top: 1px solid var(--line); font-size: 15px; }
 .tl-days label:first-child { border-top: 0; }
 .tl-days input { flex: none; width: 20px; height: 20px; accent-color: var(--found); }
@@ -206,17 +213,17 @@ main { padding: 6px 16px 24px; max-width: 720px; margin: 0 auto; }
 .pause-row .linkbtn.quiet { color: var(--muted); font-weight: 400; padding: 4px 6px; }
 .walk-add { display: block; text-align: center; margin: 6px auto 0; width: max-content; cursor: pointer; }
 .walk-big { display: flex; justify-content: center; color: var(--found); margin: 4px 0 6px; }
-.walk-big svg { width: 100%; height: auto; max-width: 340px; background: color-mix(in srgb, var(--found) 7%, transparent); border-radius: 14px; }
+.walk-big svg { width: 100%; height: auto; max-width: 340px; background: color-mix(in srgb, var(--found) 7%, transparent); border-radius: var(--r); }
 .walk-nums { text-align: center; font-size: 15px; margin: 0 0 12px; }
 .hm { display: flex; align-items: center; gap: 6px; }
-.hm input { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 11px 8px; font-size: 16px; min-height: 46px; text-align: center; outline: none; }
+.hm input { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--card); border-radius: var(--r); padding: 11px 8px; font-size: 16px; min-height: 46px; text-align: center; outline: none; }
 .hm input:focus { border-color: var(--accent); }
 .hm span { font-size: 13px; color: var(--muted); }
 .totals-row .ico { font-size: 16px; line-height: 1.3; }
 .start-row { display: flex; align-items: center; gap: 10px; margin: 6px 0 2px; padding: 4px 14px; color: var(--muted); font-size: 14px; }
 .start-row b { font-weight: 600; color: var(--ink); }
 .start-row .sq { width: 10px; height: 10px; border-radius: 2px; background: var(--fixed); flex: none; margin: 0 5px; }
-.entry { display: flex; gap: 12px; align-items: flex-start; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; cursor: pointer; }
+.entry { display: flex; gap: 12px; align-items: flex-start; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 11px 14px; cursor: pointer; }
 .entry .body { flex: 1; min-width: 0; }
 .badge { font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 2px 6px; border-radius: 5px; margin-right: 6px; vertical-align: 1px; }
 .badge.planned { background: color-mix(in srgb, var(--place) 16%, transparent); color: var(--place); }
@@ -238,13 +245,13 @@ main { padding: 6px 16px 24px; max-width: 720px; margin: 0 auto; }
 .map-layer { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 500; display: flex; background: var(--card); border-radius: 999px; padding: 3px; box-shadow: var(--shadow); border: 1px solid var(--line); }
 .map-layer button { border: 0; background: none; padding: 7px 16px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
 .map-layer button.on { background: var(--ink); color: var(--paper); }
-.map-note { position: absolute; bottom: 64px; left: 12px; right: 12px; z-index: 500; background: var(--card); border-radius: 10px; padding: 8px 12px; font-size: 12px; color: var(--muted); box-shadow: var(--shadow); text-align: center; }
+.map-note { position: absolute; bottom: 64px; left: 12px; right: 12px; z-index: 500; background: var(--card); border-radius: var(--r); padding: 8px 12px; font-size: 12px; color: var(--muted); box-shadow: var(--shadow); text-align: center; }
 .num-pin span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: #fff; font: 700 12px var(--sans); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
-.home-pin span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--fixed); color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.home-pin span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--r); background: var(--fixed); color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 .home-pin svg { width: 16px; height: 16px; }
 .leaflet-popup-content { font-family: var(--sans); margin: 10px 14px; }
 .leaflet-popup-content b { font-size: 14px; }
-.pop-btn { display: inline-block; margin-top: 6px; border: 0; background: var(--accent); color: #fff; border-radius: 8px; padding: 5px 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.pop-btn { display: inline-block; margin-top: 6px; border: 0; background: var(--accent); color: #fff; border-radius: var(--r); padding: 5px 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .leaflet-container { font-family: var(--sans); }
 .ap-pin span { display: inline-block; padding: 3px 6px; border-radius: 6px; background: var(--fixed); color: #fff; font: 700 11px var(--sans); letter-spacing: .04em; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); white-space: nowrap; }
 .pri { font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 2px 6px; border-radius: 5px; margin-right: 6px; vertical-align: 2px; }
@@ -254,10 +261,10 @@ main { padding: 6px 16px 24px; max-width: 720px; margin: 0 auto; }
 .rate.best { color: #a8660c; } .rate.loved { color: #c2405a; } .rate.liked { color: var(--idea); } .rate.meh { color: var(--muted); }
 .route-codes { font-weight: 700; letter-spacing: .03em; }
 .search { margin-top: 12px; }
-.search input { width: 100%; border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 12px 14px; font-size: 16px; outline: none; -webkit-appearance: none; }
+.search input { width: 100%; border: 1px solid var(--line); background: var(--card); border-radius: var(--r); padding: 12px 14px; font-size: 16px; outline: none; -webkit-appearance: none; }
 .search input:focus { border-color: var(--accent); }
 .toggles { display: flex; gap: 8px; margin-top: 8px; }
-.toggles button { flex: 1; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 9px 10px; font-size: 14px; font-weight: 500; cursor: pointer; }
+.toggles button { flex: 1; border: 1px solid var(--line); background: var(--card); border-radius: var(--r); padding: 9px 10px; font-size: 14px; font-weight: 500; cursor: pointer; }
 .toggles button.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 details.group { margin-bottom: 4px; }
 details.group summary { list-style: none; cursor: pointer; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 10px 2px 8px; }
@@ -286,7 +293,7 @@ body.live-dock { padding-bottom: calc(146px + env(safe-area-inset-bottom)); }
 nav.tabs.live { flex-wrap: wrap; row-gap: 6px; padding-top: 10px; }
 nav.tabs .quick { flex-basis: 100%; display: flex; gap: 8px; }
 nav.tabs .quick button { flex: 1; flex-direction: row; justify-content: center; font-size: 14px; font-weight: 600; padding: 11px 4px;
-  border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); white-space: nowrap; }
+  border-radius: var(--r); border: 1px solid var(--line); background: var(--card); color: var(--ink); white-space: nowrap; }
 nav.tabs .quick.four { gap: 6px; }
 nav.tabs .quick.four button { font-size: 13px; padding: 11px 2px; letter-spacing: -.01em; }
 nav.tabs .quick button.go { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
@@ -297,7 +304,7 @@ nav.tabs.live > button { padding-top: 2px; padding-bottom: 2px; }
 /* ---------- sheets ---------- */
 .scrim { position: fixed; inset: 0; background: rgba(20,15,10,.38); z-index: 1000; opacity: 0; transition: opacity .2s; }
 .scrim.open { opacity: 1; }
-.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1001; background: var(--paper); border-radius: 20px 20px 0 0;
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1001; background: var(--paper); border-radius: 0;
   max-height: 92vh; overflow-y: auto; padding: 8px 16px calc(20px + env(safe-area-inset-bottom));
   transform: translateY(100%); transition: transform .25s cubic-bezier(.2,.8,.2,1); max-width: 720px; margin: 0 auto; }
 .sheet.open { transform: none; }
@@ -308,12 +315,12 @@ nav.tabs.live > button { padding-top: 2px; padding-bottom: 2px; }
   box-shadow: 0 1px 4px rgba(0,0,0,.12); cursor: pointer; }
 .sheet-x:active { transform: scale(.94); }
 .sheet h3 { padding-right: 40px; }
-.sheet h3 { font-family: var(--serif); font-size: 21px; font-weight: 600; margin: 0 0 14px; }
+.sheet h3 { font-family: var(--serif); font-size: 24px; font-weight: 300; margin: 0 0 14px; }
 .sheet h4 { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 18px 2px 8px; }
 .field { margin-bottom: 14px; }
 .field label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 2px 6px; letter-spacing: .02em; }
 .field input, .field select, .field textarea, .share-new input { width: 100%; border: 1px solid var(--line); background: var(--card);
-  border-radius: 10px; padding: 11px 12px; font-size: 16px; outline: none; min-height: 46px; }
+  border-radius: var(--r); padding: 11px 12px; font-size: 16px; outline: none; min-height: 46px; }
 .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); }
 .field textarea { resize: vertical; min-height: 64px; }
 .capture-box { min-height: 88px !important; font-size: 17px !important; }
@@ -322,17 +329,17 @@ nav.tabs.live > button { padding-top: 2px; padding-bottom: 2px; }
 .inline input { flex: 1; }
 .inline .btn { width: auto; }
 .hint { font-size: 13px; color: var(--muted); margin: -6px 2px 14px; min-height: 18px; }
-.seg { display: flex; background: color-mix(in srgb, var(--ink) 7%, transparent); border-radius: 10px; padding: 3px; margin-bottom: 14px; flex-wrap: wrap; }
-.seg button { flex: 1; border: 0; background: none; padding: 8px 6px; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; color: var(--muted); white-space: nowrap; }
+.seg { display: flex; background: color-mix(in srgb, var(--ink) 7%, transparent); border-radius: var(--r); padding: 3px; margin-bottom: 14px; flex-wrap: wrap; }
+.seg button { flex: 1; border: 0; background: none; padding: 8px 6px; border-radius: var(--r); font-size: 14px; font-weight: 500; cursor: pointer; color: var(--muted); white-space: nowrap; }
 #lg-rate button { flex: 1 1 auto; padding: 8px 5px; }
 .seg button.on { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
-.btn { border: 0; background: var(--accent); color: var(--accent-ink); font-weight: 600; border-radius: 12px; padding: 13px 16px; font-size: 16px; cursor: pointer; width: 100%; }
+.btn { border: 0; background: var(--accent); color: var(--accent-ink); font-weight: 600; border-radius: var(--r); padding: 13px 16px; font-size: 16px; cursor: pointer; width: 100%; }
 .btn.ghost { background: var(--card); color: var(--ink); border: 1px solid var(--line); font-weight: 500; }
 .btn.danger { background: none; color: #b33a2e; border: 1px solid color-mix(in srgb, #b33a2e 40%, var(--line)); font-weight: 500; }
-.btn.small { width: auto; padding: 8px 12px; font-size: 14px; border-radius: 10px; }
+.btn.small { width: auto; padding: 8px 12px; font-size: 14px; border-radius: var(--r); }
 .btnrow { display: flex; gap: 10px; margin-top: 8px; }
 .btnrow .btn { flex: 1; }
-.info { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; font-size: 14px; line-height: 1.5; }
+.info { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; margin-bottom: 14px; font-size: 14px; line-height: 1.5; }
 .info .links { display: flex; gap: 14px; margin-top: 8px; flex-wrap: wrap; }
 .hours { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
 .hours li.today { color: var(--ink); font-weight: 600; }
@@ -340,7 +347,7 @@ nav.tabs.live > button { padding-top: 2px; padding-bottom: 2px; }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
 .check span { flex: 1; min-width: 0; }
 .check small { color: var(--muted); display: block; font-size: 12px; }
-.pick { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); background: var(--card); border-radius: 10px; margin-bottom: 6px; cursor: pointer; }
+.pick { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); background: var(--card); border-radius: var(--r); margin-bottom: 6px; cursor: pointer; }
 .pick.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
 .pick .body { flex: 1; min-width: 0; }
 .stamp { border: 0; background: none; padding: 0; font: inherit; color: #2a241c; text-align: center; cursor: pointer; min-width: 0; display: block; }
@@ -351,18 +358,18 @@ nav.tabs.live > button { padding-top: 2px; padding-bottom: 2px; }
 .stamp .n { display: block; margin-top: 6px; font-size: 13px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .stamp .d { display: block; font-size: 12px; color: #7a7064; }
 .stamp.pending { opacity: .75; }
-.stamp-strip, .stamp-page, .stamp-big { background: #fbf8f0; border: 1px solid var(--line); border-radius: 12px; }   /* paper stays paper in dark mode: ink needs it */
+.stamp-strip, .stamp-page, .stamp-big { background: #fbf8f0; border: 1px solid var(--line); border-radius: var(--r); }   /* paper stays paper in dark mode: ink needs it */
 .stamp-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 12px; margin: 12px 0 6px; }
 .stamp-page { padding: 22px 18px 26px; margin-top: 8px; color: #2a241c; }
-.stamp-page .h { font-family: var(--serif); font-size: 24px; font-weight: 600; }
+.stamp-page .h { font-family: var(--serif); font-size: 27px; font-weight: 300; }
 .stamp-page .s { color: #7a7064; font-size: 14px; margin-top: 2px; }
 .stamp-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 26px 22px; margin-top: 22px; }
 .stamp-big { display: flex; align-items: center; justify-content: center; height: 250px; padding: 14px; margin-bottom: 12px; box-sizing: border-box; }
 .stamp-big img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .stamp-big img:not([src]) { visibility: hidden; }
 .linkbtn.quiet { color: var(--muted); font-weight: 400; }
-.fill-card { display: block; width: 100%; box-sizing: border-box; margin: 4px 0 12px; padding: 13px 16px; border: 0; border-radius: 14px; background: var(--ink); color: var(--paper); text-align: left; font: inherit; cursor: pointer; }
-.fill-card .t { display: block; font-family: var(--serif); font-size: 18px; font-weight: 600; }
+.fill-card { display: block; width: 100%; box-sizing: border-box; margin: 4px 0 12px; padding: 13px 16px; border: 0; border-radius: var(--r); background: var(--ink); color: var(--paper); text-align: left; font: inherit; cursor: pointer; }
+.fill-card .t { display: block; font-family: var(--serif); font-size: 20px; font-weight: 300; }
 .fill-card .sub { display: block; font-size: 14px; opacity: .78; margin-top: 2px; }
 .fill-row { padding: 14px 0; border-top: 1px solid var(--line); }
 .fill-row[hidden] { display: none; }
@@ -370,7 +377,7 @@ nav.tabs.live > button { padding-top: 2px; padding-bottom: 2px; }
 .fill-row .h span { color: var(--muted); font-size: 13px; flex: 1; }
 .fill-row .h .linkbtn { font-size: 13px; padding: 4px 0; }
 .fill-row .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
-.fill-row .chips button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 12px; padding: 8px 12px; font: inherit; font-size: 14px; cursor: pointer; text-align: left; max-width: 100%; }
+.fill-row .chips button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: var(--r); padding: 8px 12px; font: inherit; font-size: 14px; cursor: pointer; text-align: left; max-width: 100%; }
 .fill-row .chips button i { display: block; font-style: normal; font-size: 12px; color: var(--muted); }
 .fill-row .chips button.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .fill-row .chips button.on i { color: inherit; opacity: .7; }
@@ -383,8 +390,8 @@ nav.tabs.live > button { padding-top: 2px; padding-bottom: 2px; }
 .night-line .t { flex: 1; min-width: 0; font-family: var(--serif); font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; }
 .night-line .sub { display: block; font-family: var(--sans, inherit); font-size: 13px; color: var(--muted); margin-top: 2px; }
 .night-line.pending { opacity: .7; }
-.wrap-card { margin: 4px 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
-.wrap-h { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--serif); font-weight: 600; font-size: 17px; margin-bottom: 4px; }
+.wrap-card { margin: 4px 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); }
+.wrap-h { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--serif); font-weight: 300; font-size: 19px; margin-bottom: 4px; }
 .wrap-h .linkbtn { font-family: inherit; font-weight: 400; font-size: 13px; }
 .wrap-row { padding: 9px 0; border-top: 1px solid var(--line); }
 .wrap-row:first-of-type { border-top: 0; }
@@ -409,7 +416,7 @@ nav.tabs.live > button { padding-top: 2px; padding-bottom: 2px; }
 .slice button + button { padding: 7px 11px 7px 6px; color: var(--muted); }
 .check.credit span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .check.credit small { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.check.credit select { margin-top: 6px; font-size: 14px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); max-width: 100%; }
+.check.credit select { margin-top: 6px; font-size: 14px; padding: 6px 8px; border-radius: var(--r); border: 1px solid var(--line); background: var(--card); max-width: 100%; }
 .credit-notes { margin: 6px 0 18px; }
 .recap .check.shade { margin: -6px 0 16px; border-bottom: 0; }
 .recap .check.shade[hidden] { display: none; }
@@ -424,21 +431,16 @@ nav.tabs.live > button { padding-top: 2px; padding-bottom: 2px; }
 .recap #rg-save { margin-top: 10px; margin-bottom: 20px; }
 .recap select#rg-when { width: 100%; }
 /* ---------- a trip that's over ---------- */
-body.bygone { --paper: #fff; --card: #fff; --ink: #1a1a1a; --muted: #6b6b6b; --line: #e5e5e2; --accent: #1a1a1a; --accent-ink: #fff; --shadow: none; --radius: 0px; --jost: Jost, Futura, "Century Gothic", sans-serif; --serif: var(--jost); --sans: var(--jost); }
-@media (prefers-color-scheme: dark) { body.bygone { --paper: #121212; --card: #121212; --ink: #ececea; --muted: #9b9b98; --line: #2c2c2b; --accent: #ececea; --accent-ink: #121212; } }
-body.bygone, body.bygone main, body.bygone .top, body.bygone nav.tabs { background: var(--paper); font-family: var(--jost); }
-body.bygone { color: var(--ink); }
-body.bygone .top h1 { font-weight: 300; font-size: 24px; letter-spacing: .02em; }
-body.bygone .subtabs { background: none; border-radius: 0; padding: 0; gap: 18px; justify-content: flex-start; border-bottom: 1px solid var(--line); }
-body.bygone .subtabs button { flex: none; padding: 9px 0; font-size: 16px; font-weight: 300; border-radius: 0; }
-body.bygone .subtabs button.on { font-weight: 500; box-shadow: inset 0 -2px var(--ink); background: none; }
+/* The whole hub shares one look: white (or black) paper, Jost, hairlines. Colour means now: a trip you're planning or on has it, a finished one doesn't. */
+body.bygone { --accent: #1a1a1a; --accent-ink: #fff; --fixed: #1a1a1a; --place: #1a1a1a; --idea: #6b6b6b; --found: #6b6b6b; --tour: #1a1a1a; --her: #6b6b6b; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.bygone { --accent: #ececea; --accent-ink: #121212; --fixed: #ececea; --place: #ececea; --idea: #9b9b98; --found: #9b9b98; --tour: #ececea; --her: #9b9b98; } }
 body.bygone nav.tabs .add { background: none; color: var(--ink); border: 1px solid var(--line); box-shadow: none; }
 .st-hero { margin: 14px 0 0; } .st-hero canvas { display: block; width: 100%; aspect-ratio: 1; }
 .st-when { font-size: 15px; font-weight: 400; margin: 12px 0 0; }
 .st-say { font-size: 29px; line-height: 1.24; font-weight: 200; letter-spacing: .005em; margin: 10px 0 0; text-wrap: pretty; padding-bottom: 6px; }
 .st-say + .st-day { margin-top: 26px; }
-body.bygone .top h1 { font-size: 21px; } body.bygone .sync:has(.dot.ok) { display: none; }
-body.bygone .fill-card, body.bygone .night-line { background: var(--card); color: var(--ink); border: 1px solid var(--line); box-shadow: none; border-radius: 0; } body.bygone .fill-card * { color: inherit; }
+body.bygone .sync:has(.dot.ok) { display: none; }
+.fill-card { background: none; color: var(--ink); border: 1px solid var(--accent); }
 .st-place { font: 200 34px/1.1 var(--jost); letter-spacing: .03em; margin: 58px 0 12px; }
 .st-day { display: flex; gap: 14px; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: 14px 0 16px; cursor: pointer; align-items: flex-start; }
 .st-n { flex: 0 0 38px; font-size: 27px; font-weight: 300; line-height: 1; } .st-n small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 5px; }
@@ -450,10 +452,10 @@ body.bygone .fill-card, body.bygone .night-line { background: var(--card); color
 .st-draw { flex: 0 0 58px; width: 58px; height: 58px; } .st-draw path { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .st-loved { margin: 0; } .st-loved button { display: block; border: 0; background: none; padding: 5px 0; font-size: 20px; font-weight: 300; text-align: left; cursor: pointer; }
 .st-made button { display: flex; justify-content: space-between; align-items: baseline; width: 100%; border: 0; border-top: 1px solid var(--line); background: none; padding: 13px 0; font-size: 17px; text-align: left; cursor: pointer; } .st-made small { color: var(--muted); font-size: 13px; }
-.been { color: var(--ink); margin: 34px -16px 0; padding: 26px 16px 14px; font-family: Jost, Futura, "Century Gothic", sans-serif; }
-.been h2 { font-weight: 200; font-size: 34px; letter-spacing: .04em; margin: 0 0 12px; }
-.been-row { display: flex; gap: 16px; align-items: center; width: 100%; min-height: 76px; background: none; border: 0; border-top: 1px solid var(--line); padding: 12px 0; text-align: left; cursor: pointer; font-family: inherit; color: inherit; }
-.been-row img { width: 84px; height: 84px; flex: none; } .been-row b { display: block; font-weight: 400; font-size: 20px; } .been-row small { display: block; color: var(--muted); font-size: 14px; margin-top: 2px; }
+.been { margin-top: 44px; }
+.been-row { display: flex; gap: 16px; align-items: center; width: 100%; min-height: 76px; background: none; border: 0; border-top: 1px solid var(--line); padding: 12px 0; text-align: left; cursor: pointer; color: inherit; }
+.been-row > span:first-child { flex: 1; min-width: 0; } .been-row b { display: block; font-weight: 300; font-size: 23px; } .been-row small { display: block; color: var(--muted); font-size: 14px; margin-top: 2px; }
+.more-opts { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 6px 0 18px; } .more-opts summary { padding: 14px 0; font-size: 17px; font-weight: 300; cursor: pointer; } .more-opts[open] summary { padding-bottom: 8px; }
 
 /* ---------- Carousels (the Worn look) ---------- */
 .cz-stage { max-width: 440px; margin: 8px auto 0; }
@@ -461,7 +463,7 @@ body.bygone .fill-card, body.bygone .night-line { background: var(--card); color
 .recap #cz.moving { touch-action: none; cursor: grab; outline: 2px solid var(--accent); outline-offset: 3px; }
 .cz-bar { display: flex; align-items: center; gap: 6px; min-height: 48px; font-size: 13px; color: var(--muted); max-width: 440px; margin: 4px auto 0; }
 .cz-bar span { flex: 1; }
-.cz-bar button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px; min-width: 38px; height: 38px; padding: 0 11px; font-size: 14px; cursor: pointer; }
+.cz-bar button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: var(--r); min-width: 38px; height: 38px; padding: 0 11px; font-size: 14px; cursor: pointer; }
 .cz-bar button.done { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
 .cz-tray { display: flex; gap: 10px; overflow-x: auto; margin: 0 -16px 10px; padding: 4px 16px 8px; -webkit-overflow-scrolling: touch; }
 .cz-th { flex: 0 0 72px; border: 0; background: none; padding: 0; cursor: pointer; color: var(--muted); font-size: 12px; }
@@ -473,14 +475,14 @@ body.bygone .fill-card, body.bygone .night-line { background: var(--card); color
 .cz-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .cz-row > label { font-size: 13px; font-weight: 600; color: var(--muted); min-width: 46px; }
 .recap .cz-row .seg { flex: 1; margin: 0; }
-.cz-row select { flex: 1; min-width: 0; font-size: 16px; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+.cz-row select { flex: 1; min-width: 0; font-size: 16px; padding: 10px; border-radius: var(--r); border: 1px solid var(--line); background: var(--card); color: var(--ink); }
 .cz-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .cz-btns .btn.small { flex: 1 1 auto; }
 .cz-btns .linkbtn { flex: 1; padding: 10px 4px; }
 .cz-btns .linkbtn:disabled { opacity: .35; }
 .cz-note:empty { display: none; }
 .cz-note { margin: 0 2px 12px; line-height: 1.45; }
-.cz-card { display: block; width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 13px 15px; margin-bottom: 10px; cursor: pointer; color: var(--ink); font-size: 16px; }
+.cz-card { display: block; width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 13px 15px; margin-bottom: 10px; cursor: pointer; color: var(--ink); font-size: 16px; }
 .cz-card b { display: block; font-weight: 600; }
 .cz-card span { display: block; font-size: 13px; color: var(--muted); margin-top: 3px; line-height: 1.4; }
 .cz-tick { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
@@ -488,10 +490,10 @@ body.bygone .fill-card, body.bygone .night-line { background: var(--card); color
 .cz-tick button { flex: 1; min-width: 0; text-align: left; border: 0; background: none; color: var(--ink); padding: 11px 0; font-size: 15px; cursor: pointer; }
 .cz-tick b { font-weight: 500; } .cz-tick small { display: block; color: var(--muted); font-size: 12px; }
 .cz-photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
-.cz-photos button { border: 0; padding: 0; background: var(--line); border-radius: 8px; overflow: hidden; aspect-ratio: 1; cursor: pointer; }
+.cz-photos button { border: 0; padding: 0; background: var(--line); border-radius: var(--r); overflow: hidden; aspect-ratio: 1; cursor: pointer; }
 .cz-photos button.on { outline: 3px solid var(--accent); outline-offset: -3px; }
 .cz-photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.cz-lines button { display: block; width: 100%; text-align: left; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px; padding: 9px 12px; margin-bottom: 6px; font-size: 14px; cursor: pointer; }
+.cz-lines button { display: block; width: 100%; text-align: left; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: var(--r); padding: 9px 12px; margin-bottom: 6px; font-size: 14px; cursor: pointer; }
 #cz-save:disabled { opacity: .5; }
 .carousel { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 10px -16px 6px; padding: 6px 16px 12px; -webkit-overflow-scrolling: touch; }
 .carousel figure { flex: 0 0 66%; max-width: 320px; margin: 0; scroll-snap-align: center; }
@@ -533,15 +535,15 @@ body.bygone .fill-card, body.bygone .night-line { background: var(--card); color
 .sugs .t { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sugs .meta { margin-top: 1px; font-size: 12px; }
 .sheet .sugs { margin: 0 0 14px; }
-.mini { flex: none; height: 34px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--line); background: var(--paper);
+.mini { flex: none; height: 34px; padding: 0 11px; border-radius: var(--r); border: 1px solid var(--line); background: var(--paper);
   font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
 .mini.keep { color: var(--idea); border-color: color-mix(in srgb, var(--idea) 40%, var(--line)); }
 .mini.x { width: 34px; padding: 0; color: var(--muted); font-weight: 500; }
-.ask-row { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; margin-bottom: 14px; }
+.ask-row { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 11px 14px; margin-bottom: 14px; }
 .ask-row .body { flex: 1; min-width: 0; }
 .ask-row .t { font-weight: 600; font-size: 15px; }
 .ask-row .s { font-size: 13px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
-.switch { flex: none; width: 50px; height: 30px; border-radius: 15px; border: 0; padding: 0; position: relative; cursor: pointer;
+.switch { flex: none; width: 50px; height: 30px; border-radius: var(--r); border: 0; padding: 0; position: relative; cursor: pointer;
   background: color-mix(in srgb, var(--ink) 18%, transparent); transition: background .15s; }
 .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff;
   box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .15s; }
@@ -550,12 +552,12 @@ body.bygone .fill-card, body.bygone .night-line { background: var(--card); color
 
 /* ---------- setup ---------- */
 .setup { max-width: 440px; margin: 0 auto; padding: calc(48px + env(safe-area-inset-top)) 22px 40px; }
-.setup .logo { font-family: var(--serif); font-size: 38px; font-weight: 600; letter-spacing: -.02em; line-height: 1.05; margin-bottom: 10px; }
+.setup .logo { font-family: var(--serif); font-size: 43px; font-weight: 300; letter-spacing: .01em; line-height: 1.05; margin-bottom: 10px; }
 .setup p { color: var(--muted); line-height: 1.5; margin: 0 0 26px; }
 .setup .or { text-align: center; color: var(--muted); font-size: 13px; margin: 16px 0; }
 
 .toast { position: fixed; left: 50%; bottom: calc(100px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(20px);
-  background: var(--ink); color: var(--paper); padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 2000;
+  background: var(--ink); color: var(--paper); padding: 10px 16px; border-radius: var(--r); font-size: 14px; z-index: 2000;
   opacity: 0; transition: all .2s; max-width: calc(100% - 32px); text-align: center; pointer-events: none; }
 .toast.show { opacity: 1; transform: translateX(-50%); }
 .toast.has-action { pointer-events: auto; display: flex; align-items: center; gap: 14px; }
@@ -563,7 +565,7 @@ body.bygone .fill-card, body.bygone .night-line { background: var(--card); color
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .toast button { color: #b9532c; } }
 .photo-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 4px 0 10px; }
 .photo-grid:empty { display: none; }
-.photo-grid .ph { aspect-ratio: 1; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; padding: 0; background: var(--card); cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; }
+.photo-grid .ph { aspect-ratio: 1; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; padding: 0; background: var(--card); cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; }
 .photo-grid .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .photo-grid .ph.add { border-style: dashed; color: var(--accent); }
 .photo-grid .ph.snd { color: var(--ink); font-size: 14px; }
@@ -572,14 +574,14 @@ body.bygone .fill-card, body.bygone .night-line { background: var(--card); color
 .sound-row, .souv-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .sound-row audio { flex: 1; min-width: 0; height: 36px; }
 .souv-row .t { flex: 1; min-width: 0; font-weight: 500; }
-.souv-ph { width: 36px; height: 36px; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: none; }
+.souv-ph { width: 36px; height: 36px; padding: 0; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: none; }
 .souv-ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .badge.brought { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 .x { border: 0; background: none; color: var(--muted); font-size: 15px; padding: 6px; cursor: pointer; }
-.souv-form { border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 14px; background: var(--card); }
+.souv-form { border: 1px solid var(--line); border-radius: var(--r); padding: 10px; margin-bottom: 14px; background: var(--card); }
 .souv-form .field { margin-bottom: 8px; }
 .souv-form .inline { display: flex; align-items: center; gap: 8px; }
-.entry-thumb { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex-shrink: 0; align-self: center; background: var(--line); }
+.entry-thumb { width: 44px; height: 44px; border-radius: var(--r); object-fit: cover; flex-shrink: 0; align-self: center; background: var(--line); }
 .art-missing { opacity: .25; }
 .viewer { position: fixed; inset: 0; z-index: 3000; background: rgba(8,8,8,.94); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: env(safe-area-inset-top) 12px env(safe-area-inset-bottom); }
 .viewer img { max-width: 100%; max-height: calc(100% - 90px); object-fit: contain; border-radius: 6px; }
@@ -1425,7 +1427,9 @@ function dayFar(tripId, d) {
   const road = rs.length ? { ride_m: add(rs, 'distance_m'), ride_min: add(rs, 'duration_min'), roadSeen: true } : {};
   if (x && (x.walk_m || x.ride_m || x.steps)) return x.ride_m || x.ride_min ? { ...x, ...rail } : { ...x, ...road, ...rail };
   if (!ks.length && !all.length) return x;
-  return { ...rail, ...road, walk_m: add(ks, 'distance_m'), walk_min: add(ks, 'duration_min'), recorded: true, tl: ks.concat(all).every(isTl) };
+  // Timeline's own walking distances are far too low, so a day only it saw has no number on foot; its rides are fine
+  const tl = ks.concat(all).every(isTl);
+  return { ...rail, ...road, walk_m: tl ? 0 : add(ks, 'distance_m'), walk_min: tl ? 0 : add(ks, 'duration_min'), recorded: true, tl };
 }
 /** The recorded ride that got you from one stop to the next (it starts after you were at the first and ends before the second), if any. */
 function rideBetween(tripId, d, from, to) {
@@ -2031,8 +2035,8 @@ function render() {
   if (r.name === 'trip' && r.sub === 'map') initMap(r.id);
   if (r.name === 'trip' && r.sub === 'recap') initRecap(r.id);
   if (r.name === 'trip' && r.sub === 'story' && tripById(r.id)) initStory(tripById(r.id));
-  if (r.name === 'trips' && $('.been')) loadCarouselFonts();
-  if (r.name === 'trips') $$('[data-story]').forEach(i => blobs.get('story:' + i.dataset.story).then(b => { if (b) { i.src = URL.createObjectURL(b); i.hidden = false; } }));
+  if (r.name === 'trips') initLands();
+  $$('[data-cover]').forEach(b => b.onclick = e => { e.stopPropagation(); openCover(tripById(b.dataset.cover)); });
   if (r.name === 'range') initRange();
   if (r.name === 'trip' && r.sub === 'carousel') initCarousel(r.id, r.arg);
   if (r.name === 'trip' && r.sub === 'days' && !render._scrolled) {
@@ -2072,19 +2076,21 @@ function tripsView() {
     const its = topItemsFor(t.id);
     const n = k => its.filter(i => i.kind === k).length;
     const logged = db.log.filter(l => l.trip_id === t.id && !isWander(l) && !isTotals(l) && !isNight(l)).length;
-    return `<div class="trip-card" style="--hue:${hue(t.id)}" data-go="#/trip/${encodeURIComponent(t.id)}">
+    const tally = [[n('fixed'), 'fixed', 'fixed'], [n('place'), n('place') === 1 ? 'place' : 'places', 'place'], [n('idea'), n('idea') === 1 ? 'idea' : 'ideas', 'idea'], [logged, 'logged', 'found'], [newInbox(t.id).length, 'new from your review link', 'her']].filter(x => x[0]);
+    return `<div class="trip-card" data-go="#/trip/${encodeURIComponent(t.id)}"><div class="txt">
       <h2>${esc(t.name)}</h2>
       ${t.destination ? `<div class="dest">${esc(t.destination)}</div>` : ''}
       <div class="row"><span class="dates">${esc(fmtRange(t.start, t.end))}</span><span class="chip ${st.cls}">${st.label}</span></div>
-      <div class="tally"><span style="--c:var(--fixed)">${n('fixed')} fixed</span><span style="--c:var(--place)">${n('place')} places</span><span style="--c:var(--idea)">${n('idea')} ideas</span>${logged ? `<span style="--c:var(--found)">${logged} logged</span>` : ''}${newInbox(t.id).length ? `<span style="--c:var(--her)">${newInbox(t.id).length} new from your review link</span>` : ''}</div>
-    </div>`;
+      <div class="tally">${tally.map(([k, l, c]) => `<span style="--c:var(--${c})">${k} ${l}</span>`).join('')}</div>
+    </div><span class="land-w"><img class="land" data-land="${esc(t.id)}" alt="" hidden><button data-cover="${esc(t.id)}" aria-label="Change the picture for ${esc(t.name)}">${I.edit}</button></span></div>`;
   };
+  const live = upcoming.some(t => t.start && t.start <= today);
   return `<header class="top"><h1>Trips</h1>${syncBadge()}<button class="iconbtn" data-act="settings" aria-label="Settings">${I.gear}</button></header>
   <main>
-    ${upcoming.length ? upcoming.map(card).join('') : `<div class="empty"><div class="big">No trips yet</div>Start one, or save places to Someday and pull them in later.</div>`}
-    <button class="btn ghost" data-act="newTrip" style="margin-top:6px">+ New trip</button>
-    ${db.trips.some(t => tripDays(t).length) ? `<button class="btn ghost" data-go="#/range" style="margin-top:8px">Make a poster of a year or a season</button>` : ''}
-    ${past.length ? `<div class="been"><h2>been</h2>${past.map(t => { const sp = bygoneRange(t), m = sp ? logDays(t).reduce((q, d) => { const x = dayFar(t.id, d) || {}; return q + (x.recorded && x.tl ? 0 : +x.walk_m || 0); }, 0) : 0; return `<button class="been-row" data-go="#/trip/${encodeURIComponent(t.id)}"><img data-story="${esc(t.id)}" alt="" hidden><span><b>${esc(t.name)}</b><small>${esc([fmtRange(t.start, t.end), m ? fmtLen(m) + ' on foot' : ''].filter(Boolean).join(' · '))}</small></span></button>`; }).join('')}</div>` : ''}
+    ${upcoming.length ? `<h2 class="list-h">${live ? 'now' : 'next'}</h2>` + upcoming.map(card).join('') : `<div class="empty"><div class="big">No trips yet</div>Start one, or save places to Someday and pull them in later.</div>`}
+    <button class="quiet-row" data-act="newTrip">+ New trip</button>
+    ${past.length ? `<div class="been"><h2 class="list-h">been</h2>${past.map(t => { const sp = bygoneRange(t), m = sp ? logDays(t).reduce((q, d) => { const x = dayFar(t.id, d) || {}; return q + (x.recorded && x.tl ? 0 : +x.walk_m || 0); }, 0) : 0; return `<div class="been-row" role="link" tabindex="0" data-go="#/trip/${encodeURIComponent(t.id)}"><span><b>${esc(t.name)}</b><small>${esc([fmtRange(t.start, t.end), m ? fmtLen(m) + ' on foot' : ''].filter(Boolean).join(' · '))}</small></span><span class="land-w"><img class="land" data-land="${esc(t.id)}" alt="" hidden><button data-cover="${esc(t.id)}" aria-label="Change the picture for ${esc(t.name)}">${I.edit}</button></span></div>`; }).join('')}</div>` : ''}
+    ${db.trips.some(t => tripDays(t).length) ? `<button class="quiet-row" data-go="#/range">Look back on a year or a season</button>` : ''}
   </main>`;
 }
 
@@ -2094,7 +2100,7 @@ function tripView(id, sub, arg) {
   if (!t) return `<header class="top"><button class="iconbtn" data-go="#/">${I.back}</button><h1>Not found</h1></header><main><div class="empty">This trip isn’t in your Sheet anymore.</div></main>`;
   const st = tripStatus(t);
   const base = '#/trip/' + encodeURIComponent(t.id);
-  const past = isPast(t), tabs = past ? [['story', 'Story'], ['map', 'Map'], ['log', 'Log'], ['days', 'Plan'], ['saved', 'Saved']] : [['days', 'Days'], ['map', 'Map'], ['saved', 'Saved'], ['log', 'Log']];
+  const past = isPast(t), tabs = past ? (sub === 'days' || sub === 'saved' ? [['story', '← Story'], ['days', 'The plan'], ['saved', 'Saved places']] : [['story', 'Story'], ['map', 'Map'], ['log', 'Log']]) : [['days', 'Days'], ['map', 'Map'], ['saved', 'Saved'], ['log', 'Log']];
   // a finished trip's map opens on where you walked, not on what was planned
   if (past && sub === 'map' && !(ui.pastMap ||= {})[t.id]) { ui.pastMap[t.id] = 1; if (!ui.mapDay || ui.mapDay === 'all') { ui.mapDay = tracksOf(t.id).length ? 'paths' : 'all'; ui.mapLayer = 'lived'; } }
   const head = `<header class="top"><button class="iconbtn" data-go="#/" aria-label="Back">${I.back}</button><h1>${esc(t.name)}</h1>${syncBadge()}<button class="iconbtn" data-act="editTrip" data-id="${esc(t.id)}" aria-label="Edit trip">${I.edit}</button></header>`;
@@ -2665,6 +2671,7 @@ function logContent(t) {
  * Recap poster — drawn on a canvas, exported as a PNG
  * ============================================================ */
 const POSTER_LOOKS = {
+  worn:  { name: 'Worn',  paper: '#ffffff', ink: '#1a1a1a', accent: '#1a1a1a', faint: 'rgba(26,26,26,.18)', ground: 'rgba(26,26,26,.3)', hint: 'rgba(26,26,26,.05)', land: 'rgba(26,26,26,.075)', water: 'rgba(255,255,255,0)', worn: true },
   fog:   { name: 'Fog',   paper: '#D5D8D2', ink: '#1C2321', accent: '#2A44C9', faint: 'rgba(28,35,33,.24)', ground: 'rgba(28,35,33,.36)', hint: 'rgba(28,35,33,.05)', land: 'rgba(250,250,244,.26)', water: 'rgba(52,80,96,.15)', grain: [28, 35, 33] },
   night: { name: 'Night', paper: '#13243A', ink: '#E9E4D6', accent: '#F2C84B', faint: 'rgba(233,228,214,.22)', ground: 'rgba(233,228,214,.3)', hint: 'rgba(233,228,214,.055)', land: 'rgba(233,228,214,.075)', water: 'rgba(3,9,20,.34)', grain: [233, 228, 214] },
   riso:  { name: 'Riso',  paper: '#FBFBF8', ink: '#0078BF', accent: '#FF48B0', faint: 'rgba(0,120,191,.26)', ground: 'rgba(0,120,191,.4)', hint: 'rgba(0,120,191,.06)', land: 'rgba(0,120,191,.025)', water: 'rgba(0,120,191,.13)', grain: [0, 70, 120], overprint: true },
@@ -2673,7 +2680,7 @@ const POSTER_SIZES = { post: [1080, 1350], story: [1080, 1920] };
 const PF = '"Familjen Grotesk", "Helvetica Neue", Arial, sans-serif';
 const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-function posterPrefs(tripId) { return Object.assign({ size: 'post', look: 'fog', zoom: 'close', ground: 'roads', line: '', frame: { kind: 'all' }, slices: [], bottom: 'key' }, store.get('th_poster', {})[tripId] || {}); }
+function posterPrefs(tripId) { return Object.assign({ size: 'post', look: 'worn', zoom: 'close', ground: 'roads', line: '', frame: { kind: 'all' }, slices: [], bottom: 'key' }, store.get('th_poster', {})[tripId] || {}); }
 function savePosterPrefs(tripId, p) { const all = store.get('th_poster', {}); all[tripId] = p; store.set('th_poster', all); }
 
 let posterFonts = null;
@@ -2801,7 +2808,8 @@ function recapData(t, frame) {
     totals[d] = x; measured = true;
     if (x.walk_m) { walked += x.walk_m - (estWalk[d] || 0); moved += x.walk_m - (estWalk[d] || 0); }
     // typed totals cover the whole day's riding; recorded rides only add what they saw (the legs they cover weren't guessed)
-    const est = x.recorded || x.roadSeen ? 0 : estRide[d] || 0;
+    // Timeline watches the whole day, so with its rides the guessed legs would be counted twice
+    const est = x.recorded || x.roadSeen ? (ridesFor(t.id, d).some(isTl) ? Math.min(estRide[d] || 0, x.ride_m || 0) : 0) : estRide[d] || 0;
     if (x.ride_m) { rode += x.ride_m - est; moved += x.ride_m - est; }
     if (x.rail_m) { railed += x.rail_m; moved += x.rail_m; railMin += x.rail_min || 0; }
     walkMin += x.walk_min || 0; rideMin += x.ride_min || 0; steps += x.steps || 0;
@@ -3052,7 +3060,13 @@ function wrapText(ctx, text, maxW) {
   if (line) lines.push(line);
   return lines;
 }
-function setSpacing(ctx, px) { if ('letterSpacing' in ctx) ctx.letterSpacing = px + 'px'; }
+/** The Worn look sets the posters' type in Jost, thin: every font a painter asks for is swapped on its way in. */
+function dressCanvas(ctx, L) {
+  delete ctx.font; ctx._thin = !!L.worn; if (!L.worn) return;
+  const own = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(ctx), 'font'), W = { 600: 200, 500: 400, 400: 300 };
+  Object.defineProperty(ctx, 'font', { configurable: true, get() { return own.get.call(ctx); }, set(f) { own.set.call(ctx, String(f).replace(PF, CFONT).replace(/italic /, '').replace(/\b(600|500|400)\b(?= [\d.]+px)/, m => W[m])); } });
+}
+function setSpacing(ctx, px) { if (ctx._thin) px = Math.max(px, 0); if ('letterSpacing' in ctx) ctx.letterSpacing = px + 'px'; }
 
 /* ---- Ground: coastlines, water and borders under the drawing ----
    Country scale: Natural Earth 1:50m (world-atlas on jsDelivr) — coast, land tint, borders.
@@ -3397,10 +3411,10 @@ function drawPlaceNames(ctx, P, ground, scale, rect, taken, L, story, fade) {
 
 function drawPoster(canvas, t, data, prefs, ground, credits) {
   const [W, H] = POSTER_SIZES[prefs.size] || POSTER_SIZES.post;
-  const L = POSTER_LOOKS[prefs.look] || POSTER_LOOKS.fog;
+  const L = POSTER_LOOKS[prefs.look] || POSTER_LOOKS.fog; if (L.worn) loadCarouselFonts();
   const story = prefs.size === 'story';
   canvas.width = W; canvas.height = H;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d'); dressCanvas(ctx, L);
   const M = 76, CW = W - 2 * M;
   ctx.fillStyle = L.paper; ctx.fillRect(0, 0, W, H);
   ctx.textBaseline = 'alphabetic';
@@ -3880,6 +3894,7 @@ function fitText(ctx, s, w) {
 }
 /** A seeded noise pass so the paper isn't flat. */
 function paperGrain(ctx, W, H, L) {
+  if (!L.grain) return;
   const img = ctx.getImageData(0, 0, W, H), px = img.data, [gr, gg, gb] = L.grain;
   let seed = 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -4058,15 +4073,17 @@ function initRecap(tripId) {
  *   Styles: Map · Numbers · Calendar · Sheet · Carousel (a set of images for one post)
  *   Same paper, looks and typeface as the trip poster. Choices live in localStorage `th_range`.
  * ============================================================ */
-const RANGE_STYLES = [['map', 'Map'], ['numbers', 'Numbers'], ['calendar', 'Calendar'], ['sheet', 'Sheet'], ['carousel', 'Carousel']];
+const RANGE_STYLES = [['worn', 'Worn'], ['map', 'Map'], ['numbers', 'Numbers'], ['calendar', 'Calendar'], ['sheet', 'Sheet'], ['carousel', 'Carousel']];
 const RANGE_CREDITS = [
   ['longest', 'Longest trip', true], ['furthest', 'Furthest from home', true], ['mostloved', 'Loved the most', true],
   ['time', 'Most time in', true], ['back', 'Went back to', true], ['fav', 'Favorite discovery', true],
   ['often', 'Most often', true], ['ends', 'First and last', true], ['fullest', 'Fullest day', false], ['late', 'Latest night', false],
 ];
 function rangePrefs() {
-  return Object.assign({ when: 'last12', from: '', to: '', name: '', style: 'map', size: 'post', look: 'fog', ground: 'water', line: '',
+  const p = Object.assign({ when: 'last12', from: '', to: '', name: '', style: 'worn', size: 'post', look: 'worn', ground: 'water', line: '',
     credits: {}, saved: [], exclude: {}, skip: {}, home: null, homeOnMap: true }, store.get('th_range', {}));
+  if (!p.v2) Object.assign(p, { v2: 1, style: 'worn', look: 'worn' });   // Dec 2026: opens on the new look once; the old ones are still there to pick
+  return p;
 }
 function saveRangePrefs(p) { store.set('th_range', p); }
 
@@ -4632,6 +4649,28 @@ function drawMiniTrip(ctx, x, rect, L, lw) {
 }
 
 /** The day strip under the title for a whole stretch: one stroke per day, plans faint. */
+/** Look back, Worn: every trip as its own piece of land, his photo worn where he walked, the title down the side as on a carousel cover. */
+function drawRangeWorn(ctx, R, p, W, H) {
+  const has = x => bygoneRange(x.t) || coverOf(x.t.id).photo || topItemsFor(x.t.id).some(hasCoords);
+  const list = R.trips.filter(has).slice(0, 12), n = list.length, box = { x: 84, y: 100, w: 776, h: H - 330 }, capH = 76;
+  let best = { s: 0, cols: 1, rows: 1 };
+  for (let c = 1; c <= 4; c++) { const rows = Math.ceil(n / c), q = Math.min((box.w - 40 * (c - 1)) / c, (box.h - 44 * (rows - 1)) / rows - capH); if (q > best.s) best = { s: q, cols: c, rows }; }
+  const { s, cols, rows } = best, gy = rows > 1 ? Math.min(90, (box.h - rows * (s + capH)) / (rows - 1)) : 0, size = Math.round(Math.min(s, 900));
+  const footOf = x => x.days.reduce((q, d) => { const f = dayFar(x.t.id, d) || {}; return q + (f.recorded && f.tl ? 0 : +f.walk_m || 0); }, 0);
+  if (!n) czText(ctx, 'No trips in these dates', box.x, H / 2, 40, { w: 200 });
+  list.forEach((x, i) => {
+    const X = box.x + (cols === 1 && i % 2 ? box.w - s : (i % cols) * (s + 40)), Y = box.y + Math.floor(i / cols) * (s + capH + gy); let L = null; try { L = tripLand(x.t, size); } catch (e) {}
+    if (L) photoThrough(ctx, L.mask, { x: X, y: Y, w: size, h: size }, L.img, L.pos, 1, L.plan ? '#dddbd6' : undefined);
+    const z = Math.max(22, Math.min(34, s / 13)), m = x.lived ? footOf(x) : 0;
+    czText(ctx, x.t.name, X, Y + size + z * 1.35, z, { w: 400, max: s });
+    czText(ctx, [shortRange(x.first, x.last), m ? czKm(m, distUnit()) + ' on foot' : x.upcoming ? 'to come' : ''].filter(Boolean).join(' · '), X, Y + size + z * 2.45, z * .8, { w: 300, c: CSOFT, max: s });
+  });
+  ctx.save(); ctx.translate(924, 100); ctx.rotate(Math.PI / 2); czText(ctx, R.title, 0, 0, 66, { w: 200, ls: R.title.length > 20 ? 5 : 14, max: H - 290 }); ctx.restore();
+  const far = R.trips.filter(x => x.lived).reduce((q, x) => q + footOf(x), 0);
+  const line = p.line || [R.countLine, R.daysAway ? spell(R.daysAway) + (R.daysAway === 1 ? ' day away' : ' days away') : '', far ? czKm(far, distUnit()) + ' on foot' : ''].filter(Boolean).join(' · ');
+  czText(ctx, line, box.x, H - 118, 32, { max: W - box.x * 2 });
+  if (n) czText(ctx, 'Shoreline © OpenStreetMap contributors', box.x, H - 46, 18, { c: CSOFT });
+}
 function drawRangeStrip(ctx, R, L, M, CW, top, base, W) {
   const N = R.dayList.length; if (!N) return;
   const step = CW / N, sw = Math.max(1, Math.min(7, step * 0.5)), maxN = Math.max(1, ...Object.values(R.byDay).map(o => o.n));
@@ -4665,7 +4704,8 @@ function drawRangePoster(canvas, R, p, ground, credits, style, opts = {}) {
   const [W, H] = POSTER_SIZES[p.size] || POSTER_SIZES.post;
   const L = POSTER_LOOKS[p.look] || POSTER_LOOKS.fog, story = p.size === 'story';
   canvas.width = W; canvas.height = H;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d'); dressCanvas(ctx, L);
+  if (style === 'worn') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); return drawRangeWorn(ctx, R, p, W, H); }
   const M = 76, CW = W - 2 * M;
   ctx.fillStyle = L.paper; ctx.fillRect(0, 0, W, H); ctx.textBaseline = 'alphabetic';
   const titleSize = story ? 104 : 92;
@@ -4788,7 +4828,8 @@ function rangeView() {
     ${(p.saved || []).length ? `<div class="slices">${p.saved.map(s => `<span class="slice ${s.id === savedId ? 'on' : ''}"><button data-rsaved="${esc(s.id)}">${esc(s.name)}</button><button data-runsave="${esc(s.id)}" aria-label="Remove ${esc(s.name)}">✕</button></span>`).join('')}</div>` : ''}
     <div class="field"><label>Style</label></div>${seg('style', RANGE_STYLES)}
     <div class="field"><label>Size</label></div>${seg('size', [['post', 'Post 4:5'], ['story', 'Story 9:16']])}
-    <div class="field"><label>Look</label></div>${seg('look', Object.entries(POSTER_LOOKS).map(([k, v]) => [k, v.name]))}
+    <details class="more-opts" ${ui.rangeMore ? 'open' : ''}><summary>More choices</summary>
+    ${p.style === 'worn' ? '' : `<div class="field"><label>Look</label></div>${seg('look', Object.entries(POSTER_LOOKS).map(([k, v]) => [k, v.name]))}`}
     ${usesMap ? `<div class="field"><label>Ground</label></div>${seg('ground', [['none', 'None'], ['water', 'Water and names'], ['roads', 'Plus roads']])}
       <label class="check shade" id="rg-shade-row" ${p.ground === 'none' ? 'hidden' : ''}><input type="checkbox" id="rg-shade" ${p.shade !== false ? 'checked' : ''}><span>Shade land and water<small>${p.style === 'carousel' ? 'On the map slide; each trip slide keeps its own setting' : 'Off keeps just the lines'}</small></span></label>` : ''}
     ${R.inRange.length ? `<div class="field"><label>Trips</label></div><div class="credit-list">${tripRows}</div>` : ''}
@@ -4797,9 +4838,10 @@ function rangeView() {
       : `<span class="hint" style="margin:0">Set it to show “Furthest from home” and where you set out from.</span><button class="btn ghost small" id="rg-home">I’m home now</button>`}</div>
     ${R.home && usesMap ? `<label class="check"><input type="checkbox" id="rg-homemap" ${p.homeOnMap !== false ? 'checked' : ''}><span>Show home on the map</span></label>` : ''}
     <div class="field" style="margin-top:14px"><label for="rg-line">Your own line (optional)</label><input id="rg-line" maxlength="140" value="${esc(p.line)}" placeholder="Something only you’d write" autocomplete="off"></div>
-    <div class="field"><label>Credits</label></div>
+    <div ${p.style === 'worn' ? 'hidden' : ''}><div class="field"><label>Credits</label></div>
     <p class="hint" style="margin:-2px 2px 6px">A post fits six, a story eight, in this order.${carousel ? ' In a carousel they go on the Numbers slide.' : ''}</p>
-    <div id="rg-credits" class="credit-list"></div>
+    <div id="rg-credits" class="credit-list"></div></div>
+    </details>
     <button class="btn" id="rg-save">${carousel ? 'Save images' : 'Save image'}</button>
   </main>`;
 }
@@ -4815,6 +4857,7 @@ function initRange() {
   if (!holder) return;
   const ground = {};
   let credits = [];
+  const mo = $('.more-opts'); if (mo) mo.ontoggle = () => { ui.rangeMore = mo.open; };
   // ---- when ----
   $('#rg-when').onchange = e => {
     const v = e.target.value;
@@ -4858,7 +4901,7 @@ function initRange() {
   const hm = $('#rg-homemap'); if (hm) hm.onchange = () => { p.homeOnMap = hm.checked; save(); R = rangeData(B, p); redraw(); fetchGround(); };
   // ---- the drawing ----
   const slides = () => {
-    const out = [{ key: 'map', label: 'Map', draw: c => drawRangePoster(c, R, p, ground, credits, 'map', { noCredits: true }) }];
+    const out = [{ key: 'worn', label: 'Worn', draw: c => drawRangePoster(c, R, p, ground, credits, 'worn') }, { key: 'map', label: 'Map', draw: c => drawRangePoster(c, R, p, ground, credits, 'map', { noCredits: true }) }];
     R.trips.slice(0, 16).forEach(x => out.push({ key: 'trip:' + x.t.id, label: x.t.name, trip: x }));
     out.push({ key: 'calendar', label: 'Calendar', draw: c => drawRangePoster(c, R, p, ground, credits, 'calendar', { noCredits: true }) });
     out.push({ key: 'sheet', label: 'Sheet', draw: c => drawRangePoster(c, R, p, ground, credits, 'sheet', { noCredits: true }) });
@@ -4930,6 +4973,7 @@ function initRange() {
       .then(b => b && new File([b], list.length > 1 ? `${base}-${String(i + 1).padStart(2, '0')}.png` : `${base}.png`, { type: 'image/png' }))));
     shareFiles(files.filter(Boolean));
   };
+  cz = { alive, redraw, id: '', refresh: redraw }; loadCarouselFonts();
   redraw(); renderCredits();
   loadPosterFonts().then(redraw);
   fetchGround();
@@ -4953,7 +4997,8 @@ const LOOKS = { cover: ['full', 'faded', 'none'], map: ['faded', 'none'], days: 
 const LOOK_DEF = { cover: 'full', map: 'faded', days: 'none', hours: 'full', habit: 'full', words: 'none' };
 const lookOf = s => LOOKS[s.k].includes(s.look) ? s.look : LOOK_DEF[s.k];
 
-const carouselsOf = tripId => (db.carousels || []).filter(r => r.trip_id === tripId).sort((a, b) => String(b.created).localeCompare(String(a.created)));
+const coverOf = tripId => { const row = (db.carousels || []).find(r => r.id === 'cover:' + tripId); if (!row) return {}; try { return JSON.parse(row.data || '{}'); } catch (e) { return {}; } };
+const carouselsOf = tripId => (db.carousels || []).filter(r => r.trip_id === tripId && !String(r.id).startsWith('cover:')).sort((a, b) => String(b.created).localeCompare(String(a.created)));
 function readCarousel(row) {
   let d = {}; try { d = JSON.parse(row.data || '{}'); } catch (e) {}
   return Object.assign({ hide: {}, show: {}, names: {}, subs: {}, soft: [], slides: [], unit: distUnit() }, d, { id: row.id, trip_id: row.trip_id, name: row.title, from: row.start, to: row.end });
@@ -5286,8 +5331,8 @@ function wearArray(runs, box, width) {
   return out;
 }
 /** The land, with the walks worn out of it, as a mask. */
-function wornLand(P, v, B, runs, been) {
-  const land = landArray(P, v, B, been), worn = wearArray(runs, B, 3); for (let i = 0; i < land.length; i++) land[i] *= 1 - worn[i];
+function wornLand(P, v, B, runs, been, width = 3) {
+  const land = landArray(P, v, B, been), worn = wearArray(runs, B, width); for (let i = 0; i < land.length; i++) land[i] *= 1 - worn[i];
   return alphaCanvas(land, B.w, B.h);
 }
 /** Blocks of photograph with worn edges (Hours, Just words). */
@@ -5795,11 +5840,12 @@ const isPast = t => !!(t && t.end && t.end < todayStr());
 const bygoneRange = t => { const ds = logDays(t).filter(d => logsFor(t.id, d).length || tracksFor(t.id, d).length || dayTotals(t.id, d) || nightRow(t.id, d)); return ds.length ? [ds[0], ds[ds.length - 1]] : null; };
 function bygoneCarousel(t) {
   const [from, to] = bygoneRange(t), made = carouselsOf(t.id).map(readCarousel).find(c => c.photo || c.slides.some(s => s.photo)) || {};
-  return { id: 'story:' + t.id, trip_id: t.id, name: t.name, from, to, unit: distUnit(), photo: made.photo || ((made.slides || []).find(s => s.photo) || {}).photo || '', hide: made.hide || {}, show: {}, names: made.names || {}, subs: {}, soft: made.soft || [], cut: made.cut || [], at: made.at || null, slides: [] };
+  const own = coverOf(t.id);
+  return { id: 'story:' + t.id, trip_id: t.id, name: t.name, from, to, unit: distUnit(), pos: own.pos || null, area: own.area || '', photo: own.photo || made.photo || ((made.slides || []).find(s => s.photo) || {}).photo || '', hide: made.hide || {}, show: {}, names: made.names || {}, subs: {}, soft: made.soft || [], cut: made.cut || [], at: made.at || null, slides: [] };
 }
 const plural = (n, w) => `${n < 100 ? spell(n) : n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`;
 function storyView(t) {
-  const span = bygoneRange(t); if (!span) return `<div class="empty"><div class="big">Nothing was logged on this trip</div>Its plan is still here, under Plan.</div>`;
+  const span = bygoneRange(t); if (!span) return `<div class="empty"><div class="big">Nothing was logged on this trip</div>Fill it in under Log, or <button class="linkbtn" data-go="#/trip/${encodeURIComponent(t.id)}/days">see the plan</button></div>`;
   const u = distUnit(), days = []; for (let d = span[0]; d <= span[1]; d = addDays(d, 1)) days.push(d);
   const far = days.map(d => { const x = dayFar(t.id, d) || {}; return x.recorded && x.tl ? { ...x, walk_m: 0 } : x; }), sum = k => far.reduce((m, x) => m + (+x[k] || 0), 0), dist = m => { const v = m / (u === 'mi' ? 1609.344 : 1000); return (v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString('en-US')) + ' ' + u; };
   const real = db.log.filter(l => l.trip_id === t.id && !isWander(l) && !isTotals(l) && !isNight(l)), seen = new Map(); real.forEach(l => { const it = l.item_id && itemById(l.item_id); if ((it && isStay(it)) || isChore({ title: l.title, category: l.category || (it && it.category) || '', mark: /^(best|loved)$/.test(ratingOf(l)) })) return; const k = l.item_id || l.place_id || l.title, o = seen.get(k); if (!o || rateRank(l) < rateRank(o)) seen.set(k, l); });
@@ -5816,11 +5862,85 @@ function storyView(t) {
       ${ph.length ? `<span class="st-ph">${ph.slice(0, 4).map(a => `<img data-lazyart="${esc(a.id)}" alt="">`).join('')}</span>` : ''}</span><svg class="st-draw" data-draw="${d}" viewBox="0 0 64 64" aria-hidden="true"></svg></button>`; }).join('');
   const base = '#/trip/' + encodeURIComponent(t.id), cs = carouselsOf(t.id), stamps = stampsOf(t.id).length;
   return `<div class="st-hero"><canvas id="st-hero" width="1080" height="1080" aria-label="The shape of the trip"></canvas></div>
+    <button class="linkbtn st-edit" data-cover="${esc(t.id)}">Change the picture</button>
     <p class="st-when">${esc(longRange(span[0], span[1]))}</p><p class="st-say">${esc(say)}</p>
     ${list}
     ${loved.length ? `<h3 class="st-place">the ones I loved</h3><p class="st-loved">${loved.map(l => `<button data-log="${esc(l.id)}">${esc(shortPlace(l.title))}</button>`).join('')}</p>` : ''}
     <h3 class="st-place">made from it</h3><div class="st-made">${cs.map(r => `<button data-go="${base}/carousel/${encodeURIComponent(r.id)}">${esc(r.title)}<small>carousel</small></button>`).join('')}
-      <button data-go="${base}/carousel">New carousel</button><button data-go="${base}/recap">Poster</button>${stamps ? `<button data-go="${base}/stamps">Stamp book<small>${stamps}</small></button>` : ''}</div>`;
+      <button data-go="${base}/carousel">New carousel</button><button data-go="${base}/recap">Poster</button>${stamps ? `<button data-go="${base}/stamps">Stamp book<small>${stamps}</small></button>` : ''}</div>
+    ${topItemsFor(t.id).length ? `<h3 class="st-place">put away</h3><div class="st-made"><button data-go="${base}/days">The plan<small>as it was</small></button><button data-go="${base}/saved">Saved places<small>${topItemsFor(t.id).length}</small></button></div>` : ''}`;
+}
+/* A trip as one small picture: a finished or running one is its photo in the shape of the land, worn where he walked; one still
+   ahead is the bare land, unwalked. Used on the Trips list and in Look back. Kept per trip, since working it out is slow. */
+const czLands = new Map();
+function tripLand(t, size, cover = coverOf(t.id)) {
+  const span = bygoneRange(t), B = { x: 0, y: 0, w: size, h: size }, k = t.id + size, had = czLands.get(k) || {};
+  let v, paths = [], been = [], photo = '', sig;
+  const its = topItemsFor(t.id).filter(hasCoords).map(i => ({ lat: +i.lat, lng: +i.lng }));
+  if (span) {
+    const c = bygoneCarousel(t); photo = cover.photo || photoOf(c, { k: 'cover' });
+    sig = JSON.stringify([cover.area || '', db.log.filter(l => l.trip_id === t.id).length, liveTracks().filter(x => x.trip_id === t.id).length, c.hide, c.soft, c.cut, c.at]);
+    if (had.sig === sig) ({ v, paths, been } = had);
+    else { const sc = carouselScene(t, c); if (sc.areas.length) { v = czFit(landArea(sc, cover.area).b, B, .09); paths = sc.paths.filter(p => pathShown(c, p)).map(p => p.pts); been = sc.places.concat(paths.flatMap(p => p.filter((_, i) => i % 6 === 0))); } }
+  } else { photo = cover.photo || ''; sig = 'plan' + its.length; if (its.length) { v = czFit(geoBounds(its), B, .16); v.mpp = Math.max(v.mpp, 9000 / size); been = its; } }
+  if (!v) { const im = czPhoto(photo); return photo ? { mask: null, img: im, box: B, pos: cover.pos || null, ready: !!im, plan: !span } : null; }   // nowhere on the map: just the photo
+  const P = czProj(v, B), g = czGround(P, v, B), state = g ? g.state : 'fail';
+  if (had.sig !== sig || had.state !== state) czLands.set(k, { sig, state, v, paths, been, mask: wornLand(P, v, B, paths.map(p => p.map(P)), been, Math.max(1.6, 3 * size / 1080)) });
+  const img = czPhoto(photo);
+  return { mask: czLands.get(k).mask, img, box: B, pos: cover.pos || null, ready: state !== 'loading' && (!photo || !!img || !!(czImgs.get(photo) || {}).fail), plan: !span };
+}
+/** The Trips list: show the last drawing at once, and redraw only when something about the trip has changed. */
+function initLands() {
+  const list = $$('[data-land]'); if (!list.length) return;
+  const urls = store.get('th_lands', {}), alive = () => document.contains(list[0]);
+  const show = (el, b) => { if (el._u) URL.revokeObjectURL(el._u); el._u = el.src = URL.createObjectURL(b); el.hidden = false; };
+  const sigOf = t => JSON.stringify([db.log.filter(l => l.trip_id === t.id).length, (db.tracks || []).filter(x => x.trip_id === t.id).length, topItemsFor(t.id).filter(hasCoords).length, coverOf(t.id), bygoneRange(t) && photoOf(bygoneCarousel(t), { k: 'cover' })]);
+  list.forEach(el => blobs.get('land:' + el.dataset.land).then(b => { if (b && alive()) show(el, b); }).catch(() => {}));
+  let turn = 0;
+  const go = async () => { const mine = ++turn; for (const el of list) {
+    const t = tripById(el.dataset.land); if (!t || urls[t.id] === sigOf(t)) continue;
+    await new Promise(r => setTimeout(r, 120)); if (!alive() || mine !== turn) return;
+    let L = null; try { L = tripLand(t, 312); } catch (e) { continue; } if (!L || !L.ready) continue;
+    const c = czCanvas(312, 312); photoThrough(c.getContext('2d'), L.mask, L.box, L.img, L.pos, 1, L.plan ? '#c9c7c1' : undefined);
+    const b = await new Promise(r => c.toBlob(r, 'image/png')); if (!b || !alive()) return; show(el, b); blobs.put('land:' + t.id, b); urls[t.id] = sigOf(t); store.set('th_lands', urls);
+  } };
+  if (!$('#cv')) cz = { alive, redraw: go, id: '', refresh: go };   // while a cover is being chosen, its preview gets the news
+  go();
+}
+/** Which part of the trip the picture shows: the one chosen, else where he was most. */
+const landArea = (sc, name) => sc.areas.find(a => a.name === name) || sc.areas[0];
+/** Choose a trip's picture: the photo, how it's framed, and which place's land it fills. */
+function openCover(t) {
+  const span = bygoneRange(t), start = coverOf(t.id), S = 720; let c = { ...start }, n = 9;
+  const list = carouselPhotos({ trip_id: t.id, from: span ? span[0] : t.start, to: span ? span[1] : t.end });
+  const areas = span ? carouselScene(t, bygoneCarousel(t)).areas : [], auto = span ? photoOf(bygoneCarousel(t), { k: 'cover' }) : '';
+  const idOf = () => c.photo || auto;
+  openSheet(`<h3>${esc(t.name)}</h3><canvas id="cv" width="${S}" height="${S}" aria-label="The trip’s picture"></canvas>
+    <div class="cv-zoom"><span>Drag to move</span><input type="range" id="cv-z" min="1" max="4" step="0.02" value="${(c.pos && c.pos.z) || 1}" aria-label="Zoom"></div>
+    ${areas.length > 1 ? `<div class="cz-row"><label for="cv-a">Shape</label><select id="cv-a">${areas.map(a => `<option ${landArea({ areas }, c.area) === a ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>` : ''}
+    <button class="btn ghost" id="cv-phone">Pick from your phone</button><div id="cv-list" style="margin-top:12px"></div>
+    <button class="btn" id="cv-ok">Use this</button>`, sh => {
+    const el = $('#cv', sh), x = el.getContext('2d'), P0 = () => (c.pos ||= { x: .5, y: .5, z: 1 });
+    const draw = () => { if (!document.contains(el)) return; x.clearRect(0, 0, S, S); const L = tripLand(t, S, c); if (L) photoThrough(x, L.mask, L.box, L.img, c.pos, 1, '#c9c7c1'); else if (czPhoto(idOf())) putPhoto(x, czPhoto(idOf()), { x: 0, y: 0, w: S, h: S }, c.pos); };
+    const keep = cz; cz = { alive: () => document.contains(el), redraw: draw, id: '', refresh: draw };
+    const cell = a => `<button data-a="${esc(a.id)}" class="${idOf() === a.id ? 'on' : ''}" aria-label="Photo"><img data-art="${esc(a.id)}" alt=""></button>`;
+    const grid = () => { const all = list.added.concat(list.trip.map(q => q.a)); $('#cv-list', sh).innerHTML = all.length ? `<div class="cz-photos">${all.slice(0, n).map(cell).join('')}</div>${all.length > n ? '<button class="linkbtn" id="cv-more">Show more</button>' : ''}` : '';
+      $$('[data-a]', sh).forEach(b => b.onclick = () => { c.photo = b.dataset.a; delete c.pos; $('#cv-z', sh).value = 1; $$('[data-a]', sh).forEach(q => q.classList.toggle('on', q === b)); draw(); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+      const m = $('#cv-more', sh); if (m) m.onclick = () => { n += 12; grid(); }; };
+    grid(); draw();
+    $('#cv-z', sh).oninput = e => { P0().z = +e.target.value; draw(); };
+    const ar = $('#cv-a', sh); if (ar) ar.onchange = () => { c.area = ar.value; draw(); };
+    let at = null; el.onpointerdown = e => { at = e; el.setPointerCapture(e.pointerId); }; el.onpointerup = el.onpointercancel = () => { at = null; };
+    el.onpointermove = e => { const im = czPhoto(idOf()); if (!at || !im) return; const f = S / el.getBoundingClientRect().width, p = P0(), k = Math.max(S / im.naturalWidth, S / im.naturalHeight) * p.z, rx = im.naturalWidth * k - S, ry = im.naturalHeight * k - S, cl = v => Math.max(0, Math.min(1, v));
+      if (rx > 1) p.x = cl(p.x - (e.clientX - at.clientX) * f / rx); if (ry > 1) p.y = cl(p.y - (e.clientY - at.clientY) * f / ry); at = e; draw(); };
+    $('#cv-phone', sh).onclick = async () => { const [blob] = await pickPhotos(1, 2400); if (!blob) return; const id = uid('ar'); await blobs.put(id, blob);
+      const payload = { id, log_id: '', trip: t.id, kind: 'poster', title: 'Cover photo', note: '', mime: blob.type, seq: 0, hasFile: true, day: span ? span[0] : t.start || '' };
+      queue('upload', payload, () => { db.artifacts.push(artifactRow(payload)); }); cz = { alive: () => document.contains(el), redraw: draw, id: '', refresh: draw };
+      list.added.unshift(db.artifacts.find(a => a.id === id)); c.photo = id; delete c.pos; $('#cv-z', sh).value = 1; grid(); draw(); };
+    $('#cv-ok', sh).onclick = () => { closeSheet(); const now = new Date().toISOString(), id = 'cover:' + t.id, old = (db.carousels || []).find(q => q.id === id);
+      const row = { id, trip_id: t.id, title: 'Cover', start: span ? span[0] : t.start || '', end: span ? span[1] : t.end || '', data: JSON.stringify({ photo: c.photo || '', pos: c.pos || null, area: c.area || '' }), created: (old && old.created) || now, updated: now };
+      cz = keep; queue('saveCarousel', { carousel: row }, () => { db.carousels = (db.carousels || []).filter(q => q.id !== id).concat({ ...row, _pending: true }); }); };
+  });
 }
 let stSeen = null;
 function initStory(t) {
@@ -5833,15 +5953,15 @@ function initStory(t) {
   const draw = () => {
     if (!alive()) return; const sc = carouselScene(t, c), paths = sc.paths.filter(p => pathShown(c, p));
     if (sc.areas.length) {
-      const v = czFit(sc.areas[0].b, B, .09), P = czProj(v, B), been = sc.places.concat(paths.flatMap(p => p.pts.filter((_, i) => i % 6 === 0)));
-      const m = maskFor('story' + sc.key + czGroundV + JSON.stringify(c.hide), () => wornLand(P, v, B, paths.map(p => p.pts.map(P)), been));
-      x.clearRect(0, 0, 1080, 1080); photoThrough(x, m, B, czPhoto(photoOf(c, { k: 'cover' })), null, 1);
-      const g = czGround(P, v, B); if (czPhoto(photoOf(c, { k: 'cover' })) && g && g.state === 'ok') { const th = czCanvas(240, 240), y = th.getContext('2d'); y.imageSmoothingQuality = 'high'; y.drawImage(el, 0, 0, 240, 240); th.toBlob(b => b && blobs.put('story:' + t.id, b), 'image/png'); }
+      const v = czFit(landArea(sc, c.area).b, B, .09), P = czProj(v, B), been = sc.places.concat(paths.flatMap(p => p.pts.filter((_, i) => i % 6 === 0)));
+      const m = maskFor('story' + sc.key + c.area + czGroundV + JSON.stringify(c.hide), () => wornLand(P, v, B, paths.map(p => p.pts.map(P)), been));
+      x.clearRect(0, 0, 1080, 1080); photoThrough(x, m, B, czPhoto(photoOf(c, { k: 'cover' })), c.pos, 1);
     } else el.parentNode.hidden = true;
     $$('[data-draw]').forEach(sv => { let ps = paths.filter(p => p.day === sv.dataset.draw && !p.multi); if (!ps.length) return; const main = ps.reduce((a, p) => p.m > a.m ? p : a); ps = ps.filter(p => meters(p.pts[0], main.pts[0]) < 15000); const b = geoBounds(ps.flatMap(p => p.pts)), Q = czProj({ ...czFit(b, { w: 64, h: 64 }, .06) }, { x: 0, y: 0, w: 64, h: 64 });
       sv.innerHTML = ps.map(p => `<path d="${p.pts.filter((_, i) => i % 2 === 0 || i === p.pts.length - 1).map((q, i) => { const e = Q(q); return (i ? 'L' : 'M') + e.x.toFixed(1) + ' ' + e.y.toFixed(1); }).join('')}"/>`).join(''); });
   };
-  cz = { alive, redraw: draw, id: '', refresh: draw }; loadCarouselFonts(); setTimeout(draw, 30);
+  if (!$('#cv')) cz = { alive, redraw: draw, id: '', refresh: draw };
+  loadCarouselFonts(); setTimeout(draw, 30);
 }
 
 /* ---------- Someday ---------- */
