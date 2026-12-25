@@ -54,6 +54,11 @@ const REVIEW_ACTIONS = {
   suggest: function (p, sh) { return reviewSuggest(p, sh); },
 };
 
+// What a phone key may do (a Shares row with chapter_id 'phone', used by the "Reel to Hub" shortcut): hand in text, nothing else.
+const PHONE_ACTIONS = {
+  drop: function (p, sh) { return phoneDrop(p, sh); },
+};
+
 // What a Google lookup is allowed to fill in on an existing item
 const LOCATION_FIELDS = ['city', 'region', 'country', 'address', 'lat', 'lng', 'place_id', 'maps_url', 'hours', 'website', 'types'];
 
@@ -122,11 +127,17 @@ function handle(p) {
   try {
     // A review link: its own key (reviewKey, never `share`, which the app uses to make links), and only the few things a review link may do
     if (p.reviewKey && !p.token) {
-      const rfn = REVIEW_ACTIONS[p.action];
-      if (!rfn) return json({ ok: false, error: 'Not available from a review link' });
+      const plain = p.format === 'text';   // a shortcut shows the answer as a notification
+      const no = function (msg, gone) { return plain ? ContentService.createTextOutput(msg) : json(gone ? { ok: false, error: msg, gone: true } : { ok: false, error: msg }); };
       const sh = shareByToken(p.reviewKey);
-      if (!sh) return json({ ok: false, error: 'This link has been turned off', gone: true });
-      return json({ ok: true, data: rfn(p, sh) });
+      const phone = sh ? isPhoneKey(sh) : !!PHONE_ACTIONS[p.action];
+      const rfn = (phone ? PHONE_ACTIONS : REVIEW_ACTIONS)[p.action];
+      if (!rfn) return no(phone ? 'Not available from a phone key' : 'Not available from a review link');
+      if (!sh) return no(phone ? 'That key isn’t right, or it has been turned off. Check it in Travel Hub, Settings.' : 'This link has been turned off', true);
+      try {
+        const out = rfn(p, sh);
+        return plain ? ContentService.createTextOutput(String(out)) : json({ ok: true, data: out });
+      } catch (err) { return no(String((err && err.message) || err)); }
     }
     const token = PropertiesService.getScriptProperties().getProperty('TOKEN');
     if (!token || String(p.token) !== token) return json({ ok: false, error: 'Wrong passphrase', got: receivedSummary(p) });
@@ -993,7 +1004,7 @@ const ACTIONS = {
       const b = row.obj;
       if (b.item_id && findRow('Items', b.item_id)) return { inbox: b, item: findRow('Items', b.item_id).obj };
       const share = findRow('Shares', b.share_id);
-      const who = share ? share.obj.who : '';
+      const who = share && share.obj.who !== 'Me' ? share.obj.who : '';
       const now = new Date().toISOString();
       const item = {
         id: p.item_id || newId('it'), trip_id: b.trip_id, kind: b.kind === 'place' ? 'place' : 'idea',
@@ -1020,6 +1031,24 @@ const ACTIONS = {
 function shareByToken(token) {
   if (!hasTab('Shares') || !token || String(token).length < 16) return null;
   return readTable('Shares').filter(function (s) { return s.token === String(token) && !s.revoked; })[0] || null;
+}
+
+function isPhoneKey(sh) { return sh.chapter_id === 'phone'; }
+
+/** The words on a screenshot (read on the phone) handed in by the "Reel to Hub" shortcut. They wait in the Inbox as 'reading'
+    until Claude's scheduled check works out which places they name. Returns the sentence the notification shows. */
+function phoneDrop(p, sh) {
+  const text = String(p.text || '').trim().slice(0, 8000);
+  if (text.replace(/\s/g, '').length < 4) throw new Error('No words came through from that screenshot. Got: ' + receivedSummary({ text: p.text || '' }));
+  const tripId = currentOrNextTripId();
+  return withLock(function () {
+    const waiting = readTable('Inbox').filter(function (b) { return b.share_id === sh.id && b.status === 'reading'; });
+    if (waiting.some(function (b) { return b.text === text; })) return 'Already sent. Claude will read it at the next check.';
+    if (waiting.length >= 100) throw new Error('There are already 100 screenshots waiting to be read.');
+    const now = new Date().toISOString();
+    appendObj('Inbox', { id: newId('ib'), share_id: sh.id, trip_id: tripId, kind: 'shot', text: text, status: 'reading', created: now, updated: now });
+    return 'Sent to Travel Hub. Claude will find the places at the next check.';
+  });
 }
 
 const isStayItem = function (i) { return i.kind === 'fixed' && /^(stay|hotel|lodging|airbnb|hostel)$/i.test(i.category || ''); };

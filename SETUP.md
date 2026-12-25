@@ -179,6 +179,37 @@ Good to know:
 
 ---
 
+## 7d. Reels to places: "Reel to Hub" (screenshot → Share)
+
+See a place in an Instagram reel? Screenshot it, share the screenshot, done. The phone reads the words off the picture and sends only those words to your Sheet. Claude works out the places at its next scheduled check, and they wait in **Saved** for Keep or ✕.
+
+**First:** the script has to be up to date (§3, *Updating the script later*). Then in the app, **Settings → Reels to places**, make a key called **Me** and tap **Copy key**. A key can only send screenshots in. It can't see or change anything.
+
+**Make the shortcut once.** In **Shortcuts**, tap **+** and name it **Reel to Hub**. Then:
+
+1. Tap **ⓘ** → turn on **Show in Share Sheet**. Back in the editor, the first block says *Receive **Any** input from Share Sheet*: tap **Any** → **Clear**, then turn on just **Images**.
+2. Add **Extract Text from Image**, with **Shortcut Input** as its image.
+3. Add **Combine Text**, with **Text from Image** as its input, combined with **New Lines**.
+4. Add **Get Contents of URL**: your Web app URL only (ending in `/exec`). Tap **›** → **Method** POST, **Request Body** JSON, four Text fields:
+
+   | Key | Value |
+   |---|---|
+   | `action` | `drop` |
+   | `reviewKey` | the key you copied |
+   | `format` | `text` |
+   | `text` | **Combined Text** (from step 3) |
+
+5. Add **Show Notification** with **Contents of URL**. It says *Sent to Travel Hub. Claude will find the places at the next check.*
+
+**For someone else's phone:** make a key with their name in Settings. In Shortcuts, duplicate **Reel to Hub**, swap in their key, and send them that copy (long-press → **Share** → **Copy iCloud Link**). What they send shows up as "From" them. Don't send them a shortcut with your passphrase in it.
+
+Good to know:
+- Open the caption (tap **more**) before the screenshot, or pause where the name is on screen.
+- Long list? Take two screenshots, select both, and share them together.
+- A place that's only spoken won't come through. Add that one by hand.
+
+---
+
 ## How the pieces talk
 
 - **The app** reads everything from the Sheet when it opens and writes each change back. It keeps a copy on the phone for offline use.

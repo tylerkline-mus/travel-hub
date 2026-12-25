@@ -699,16 +699,22 @@ function theirTake(i) {
     const sh = shareById(r.share_id); if (sh) bits.push(`<span class="badge her ${r.answer}">${esc(sh.who || 'Them')}: ${ANSWER_LABEL[r.answer]}</span>`);
   });
   const boosts = {};
-  db.inbox.filter(b => b.status === 'boost' && b.item_id === i.id).forEach(b => { const sh = shareById(b.share_id); if (sh) boosts[sh.who] = (boosts[sh.who] || 0) + 1; });
+  db.inbox.filter(b => b.status === 'boost' && b.item_id === i.id).forEach(b => { const sh = shareById(b.share_id); if (sh && sh.who !== 'Me') boosts[sh.who] = (boosts[sh.who] || 0) + 1; });
   Object.keys(boosts).forEach(w => bits.push(`<span class="badge her plan">+1 ${esc(w)}</span>`));
   if (/^from:/.test(i.source || '')) bits.push(`<span class="badge her">From ${esc(i.source.slice(5))}</span>`);
+  else {
+    // kept from the inbox: still theirs
+    const b = db.inbox.find(x => x.status === 'kept' && x.item_id === i.id), sh = b && shareById(b.share_id);
+    if (sh && sh.who && sh.who !== 'Me') bits.push(`<span class="badge her">From ${esc(sh.who)}</span>`);
+  }
   return bits.join('');
 }
 const newInbox = tripId => db.inbox.filter(b => b.trip_id === tripId && b.status === 'new');
 function inboxBlock(t) {
-  const rows = newInbox(t.id);
-  if (!rows.length) return '';
-  const who = [...new Set(rows.map(b => (shareById(b.share_id) || {}).who).filter(Boolean))].join(' and ') || 'your review link';
+  const rows = newInbox(t.id), waiting = db.inbox.filter(b => b.trip_id === t.id && b.status === 'reading').length;
+  const wait = waiting ? `<p class="hint inbox-wait">${waiting === 1 ? '1 screenshot' : waiting + ' screenshots'} waiting for Claude to read</p>` : '';
+  if (!rows.length) return wait;
+  const who = [...new Set(rows.map(b => (shareById(b.share_id) || {}).who).filter(Boolean))].map(w => w === 'Me' ? 'you' : w).join(' and ') || 'your review link';
   return `<div class="section-title">From ${esc(who)} <span class="count">${rows.length}</span></div>` + rows.map(b => {
     const host = b.website && !b.place_id ? (b.website.match(/^https?:\/\/(?:www\.)?([^\/?#]+)/) || [])[1] : '';
     const meta = [b.kind === 'place' ? placeLine(b) : host, b.note].filter(Boolean).join(' · ');
@@ -718,7 +724,7 @@ function inboxBlock(t) {
         ${b.website || b.maps_url ? `<a class="linkbtn" href="${esc(b.maps_url || b.website)}" target="_blank" rel="noopener">Open link</a>` : ''}</div>
       <button class="mini keep" data-inkeep="${esc(b.id)}">Keep</button><button class="mini x" data-indrop="${esc(b.id)}" aria-label="Dismiss ${esc(b.title)}">✕</button>
     </div>`;
-  }).join('');
+  }).join('') + wait;
 }
 function keepInbox(id) {
   const b = db.inbox.find(x => x.id === id); if (!b) return;
@@ -726,7 +732,7 @@ function keepInbox(id) {
   queue('keepInbox', { id, item_id: itemId }, () => {
     db.items.push({ id: itemId, trip_id: b.trip_id, kind: b.kind === 'place' ? 'place' : 'idea', category: b.category, title: b.title || b.text,
       city: b.city, address: b.address, lat: b.lat, lng: b.lng, place_id: b.place_id, maps_url: b.maps_url, website: b.website, types: b.types, hours: b.hours,
-      status: 'open', source: b.text, notes: sh ? 'From ' + sh.who : '', created: now, updated: now });
+      status: 'open', source: b.text, notes: sh && sh.who !== 'Me' ? 'From ' + sh.who : '', created: now, updated: now });
     Object.assign(b, { status: 'kept', item_id: itemId });
   });
   toast('Kept: ' + (b.title || 'it'));
@@ -1915,10 +1921,12 @@ function bindSuggestionButtons(root, after) {
   $$('[data-dismiss]', root).forEach(b => b.onclick = e => { e.stopPropagation(); dismissSuggestion(b.dataset.dismiss); if (after) after(b); });
 }
 /* Claude saves suggestions with a Maps search link only; look each one up with Google once so it gets coords, hours and types */
+/** Places Claude found in a screenshot (or that came from someone's phone): they arrive without hours, so look them up once too. */
+const fromInbox = i => i.kind === 'place' && (/^from:/.test(i.source || '') || db.inbox.some(b => b.status === 'kept' && b.item_id === i.id));
 function lookUpSuggestions() {
   if (!cfg || cfg.demo || !db.places) return;
   const done = new Set(store.get('th_sug_looked', []));
-  const todo = db.items.filter(i => isSuggestion(i) && i.maps_url && !i.types && !i.place_id && !done.has(i.id)).slice(0, 12);
+  const todo = db.items.filter(i => (isSuggestion(i) || fromInbox(i)) && i.maps_url && !i.types && (fromInbox(i) || !i.place_id) && !done.has(i.id)).slice(0, 12);
   if (!todo.length) return;
   todo.forEach(i => { done.add(i.id); i._pending = true; outbox.push({ action: 'refreshItem', payload: { id: i.id } }); });
   store.set('th_sug_looked', [...done].slice(-300));
@@ -4600,6 +4608,7 @@ function somedayView() {
     return `<div class="section-title">${esc(c)} <span class="count">${total}</span></div>` +
       cities.map(city => (city ? `<div class="daylabel">${esc(city)}</div>` : '') + groups[c][city].map(i => itemCard(i, false)).join('')).join('');
   }).join('');
+  body = inboxBlock({ id: '' }) + body;
   if (!body) body = `<div class="empty"><div class="big">Someday is empty</div>Places you save without a trip land here, filed by city. When you start a trip there, they’ll be waiting.</div>`;
   return `<header class="top"><h1>Someday</h1>${syncBadge()}<button class="iconbtn" data-act="settings" aria-label="Settings">${I.gear}</button></header><main>${body}</main>`;
 }
@@ -6395,6 +6404,7 @@ function openPull(tripId) {
 }
 
 /* ---------- Settings ---------- */
+const phoneKeys = () => db.shares.filter(x => x.chapter_id === 'phone' && !x.revoked);
 function openSettings() {
   openSheet(`
     <h3>Settings</h3>
@@ -6412,7 +6422,13 @@ function openSettings() {
       ${cfg.demo ? `<button class="btn" id="st-exit">Connect my Sheet</button>` :
         `<button class="btn ghost" id="st-sync">Sync now</button><button class="btn" id="st-save">Save</button>`}
     </div>
-    ${cfg.demo ? '' : `<button class="btn danger" id="st-out" style="margin-top:12px">Disconnect this phone</button>`}
+    <div class="section-title" style="margin-top:22px">Reels to places</div>
+    <p class="hint" style="margin-top:-2px">Each phone gets its own key for the Reel to Hub shortcut. A key can only send screenshots in; it can’t see or change anything. Use the name Me for your own phone.</p>
+    ${phoneKeys().map(x => `<div class="share-row"><div class="who">${esc(x.who === 'Me' ? 'My phone' : x.who + '’s phone')}</div>
+      <button class="btn small" data-pk-copy="${esc(x.id)}">Copy key</button>
+      <button class="linkbtn danger" data-pk-off="${esc(x.id)}">Turn off</button></div>`).join('')}
+    <div class="share-new"><input id="pk-who" placeholder="Me, or their name"><button class="btn small" id="pk-make">Make a key</button></div>
+    ${cfg.demo ? '' : `<button class="btn danger" id="st-out" style="margin-top:22px">Disconnect this phone</button>`}
   `, sh => {
     const ex = $('#st-exit', sh);
     if (ex) ex.onclick = () => { cfg = null; store.del('th_cfg'); db = EMPTY_DB(); outbox = []; saveLocal(); closeSheet(); location.hash = '#/'; render(); };
@@ -6421,6 +6437,26 @@ function openSettings() {
       cfg = { url: $('#st-url', sh).value.trim(), token: $('#st-token', sh).value.trim(), sheetUrl: $('#st-sheet', sh).value.trim() };
       store.set('th_cfg', cfg); closeSheet(); ui.noRoutes = false; pull(); toast('Saved');
     };
+    const again = () => { closeSheet(); setTimeout(openSettings, 280); };
+    $('#pk-make', sh).onclick = () => {
+      let who = $('#pk-who', sh).value.trim();
+      if (!who) { $('#pk-who', sh).focus(); return; }
+      if (/^(me|mine|my phone)$/i.test(who)) who = 'Me';
+      if (phoneKeys().some(x => x.who.toLowerCase() === who.toLowerCase())) { toast('That phone already has a key'); return; }
+      const x = { id: uid('sh'), token: newToken(), trip_id: '', chapter_id: 'phone', who, revoked: '' };
+      queue('addShare', { share: x }, () => db.shares.push(x));
+      again();
+    };
+    $$('[data-pk-copy]', sh).forEach(b => b.onclick = async () => {
+      const key = shareById(b.dataset.pkCopy).token;
+      try { await navigator.clipboard.writeText(key); toast('Key copied'); } catch (e) { prompt('Copy this key:', key); }
+    });
+    $$('[data-pk-off]', sh).forEach(b => b.onclick = () => {
+      const x = shareById(b.dataset.pkOff);
+      if (!confirm('Turn off this key? The shortcut on that phone stops working right away.')) return;
+      queue('revokeShare', { id: x.id }, () => { x.revoked = new Date().toISOString(); });
+      again();
+    });
     const sy = $('#st-sync', sh);
     if (sy) sy.onclick = () => { closeSheet(); syncNow(); };
     const out = $('#st-out', sh);
@@ -6564,7 +6600,8 @@ function demoData() {
       { id: 'rlw', trip_id: 'tr_demo3', day: d(-150), seq: '1.5', time: '13:40', title: 'Out wandering', category: 'Wandering', origin: 'found', lat: '', lng: '' },
     ],
     chapters: [{ id: 'ch_demo1', trip_id: 'tr_demo1', name: 'Tokyo together', start: d(-1), end: d(3), radius_km: '25' }],
-    shares: [{ id: 'sh_demo1', token: 'demo-token-not-real', trip_id: 'tr_demo1', chapter_id: 'ch_demo1', who: 'Susanna', revoked: '' }],
+    shares: [{ id: 'sh_demo1', token: 'demo-token-not-real', trip_id: 'tr_demo1', chapter_id: 'ch_demo1', who: 'Susanna', revoked: '' },
+      { id: 'sh_demo2', token: 'demo-phone-key-not-real', trip_id: '', chapter_id: 'phone', who: 'Susanna', revoked: '' }],
     reactions: [
       { id: 're_d1', share_id: 'sh_demo1', item_id: 'p6', answer: 'plan' },
       { id: 're_d2', share_id: 'sh_demo1', item_id: 'p7', answer: 'nearby' },
@@ -6574,6 +6611,7 @@ function demoData() {
       { id: 'ib_d1', share_id: 'sh_demo1', trip_id: 'tr_demo1', kind: 'place', status: 'boost', item_id: 'p10', title: 'Bricolage Bread & Co.' },
       { id: 'ib_d2', share_id: 'sh_demo1', trip_id: 'tr_demo1', kind: 'place', status: 'new', title: 'Itoya (sample)', category: 'Stationery store', city: 'Chūō City', lat: 35.6735, lng: 139.7666, note: 'Mika says the top floor is the best', maps_url: 'https://maps.google.com/?q=Itoya+Ginza' },
       { id: 'ib_d3', share_id: 'sh_demo1', trip_id: 'tr_demo1', kind: 'link', status: 'new', title: 'Make your own wagashi: a sweets class (sample)', website: 'https://example.com/wagashi-class', note: 'A two-hour class in a family-run shop.' },
+      { id: 'ib_d5', share_id: 'sh_demo2', trip_id: 'tr_demo1', kind: 'shot', status: 'reading', text: 'sample' },
       { id: 'ib_d4', share_id: 'sh_demo1', trip_id: 'tr_demo1', kind: 'ask', status: 'asked', item_id: 'i3', title: 'Somewhere to buy nice paper and pens?' },
     ],
     tracks: demoWalks(d),
