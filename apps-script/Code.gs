@@ -245,6 +245,7 @@ const ACTIONS = {
     rememberPhoneTz(p && p.tz);
     return {
       stamps: true,  // and can keep stamps (same idea)
+      timeline: true,   // takes many Timeline walks at once (the tracks action)
       rides: true,   // this script knows rides from walks (the app keeps rides back until it does)
       trips: readTable('Trips'),
       items: readTable('Items'),
@@ -701,6 +702,8 @@ const ACTIONS = {
     let rows, base = '';
     if (p.gpx || p.gpx64 || p.gpxzip) {
       const text = gpxText(p);
+      // the same shortcut can share Google Maps' Timeline export
+      if (/^\s*[\[{]/.test(text)) return timelineIn(text, p);
       const raw = gpxPoints(text);
       if (raw.length < 2) {
         // say what arrived, so a shortcut sending the wrong thing (the file's name, an empty value) is easy to spot
@@ -803,7 +806,51 @@ const ACTIONS = {
   },
 
   deleteTrack: function (p) {
-    return withLock(function () { deleteRow('Tracks', p.id); return { id: p.id }; });
+    return withLock(function () {
+      deleteRow('Tracks', p.id);
+      // a Timeline walk you removed stays removed: the next export won't bring it back
+      if (String(p.id).indexOf('tl_') === 0 && !p.replaced) skipTimeline(p.id);
+      return { id: p.id };
+    });
+  },
+
+  /** Many walks and rides from Timeline at once, already worked out on the phone: {rows: [track, …]}. */
+  tracks: function (p) {
+    const rows = (Array.isArray(p.rows) ? p.rows : []).filter(function (r) { return r && /^tl_/.test(r.id || '') && r.polyline && r.trip_id; });
+    return withLock(function () { return saveTimeline(rows).rows; });
+  },
+
+  /** Steps and distance from Apple Health, sent by the Health shortcut: {text: 'Nov 3, 2026 at 12:56 AM9861\n…'}. Goes into each day's
+      totals; the riding numbers there are kept. Days outside every trip are left out. */
+  health: function (p) {
+    const got = healthDays(p.text, p.unit);
+    if (!got.days.length) {
+      const peek = String(p.text || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      const why = 'No days in that. ' + (peek ? 'The shortcut sent "' + peek + '"' : 'The shortcut sent nothing') + '.';
+      if (p.format === 'text') return why;
+      throw new Error(why);
+    }
+    const trips = readTable('Trips').filter(function (t) { return t.start; });
+    return withLock(function () {
+      const log = readTable('Log').filter(function (l) { return l.category === 'Totals'; }), saved = [];
+      got.days.forEach(function (x) {
+        const trip = trips.filter(function (t) { return x.day >= t.start && x.day <= (t.end || t.start); })[0];
+        if (!trip) return;
+        const cur = log.filter(function (l) { return l.trip_id === trip.id && l.day === x.day; })[0];
+        const old = cur ? parsePatch(cur.note) : {}, now = Object.assign({}, old);
+        if (x.steps) now.steps = x.steps;
+        if (x.walk_m) now.walk_m = x.walk_m;
+        saved.push(x);
+        if (cur && JSON.stringify(old) === JSON.stringify(now)) return;
+        if (cur) updateRow('Log', cur.id, { note: JSON.stringify(now), updated: new Date().toISOString() });
+        else ACTIONS.addLog({ trip: trip.id, day: x.day, seq: '', title: 'Day totals', category: 'Totals', note: JSON.stringify(now), timezone: trip.timezone || '', logged_at: new Date().toISOString() });
+      });
+      if (p.format !== 'text') return { days: saved.length };
+      if (!saved.length) return 'Got ' + got.days.length + ' days from Health, but none of them are on a trip.';
+      const z = saved[saved.length - 1];
+      return 'Health: ' + saved.length + (saved.length === 1 ? ' day' : ' days') + ' saved. ' + Utilities.formatDate(new Date(z.day + 'T12:00:00Z'), 'UTC', 'EEE d MMM') + ': ' +
+        [z.steps ? z.steps.toLocaleString('en-US') + ' steps' : '', z.walk_m ? (z.walk_m / 1000).toFixed(1) + ' km (' + (z.walk_m / 1609.344).toFixed(1) + ' mi)' : ''].filter(String).join(', ') + '.';
+    });
   },
 
   /** Preview a link without saving (used by the capture sheet). */
@@ -1720,7 +1767,13 @@ function trackSummaries(raw) {
   // a recording that splits into several walks gives each one this id plus its own start time
   const timed0 = raw.filter(function (q) { return q.t != null; }), first = raw[0];
   const baseId = 'tk_' + [timed0.length ? timed0[0].t : 0, raw.length, Math.round(Math.abs(first.lat) * 1e4), Math.round(Math.abs(first.lng) * 1e4)].map(function (x) { return x.toString(36); }).join('');
-  const all = collapseStays(dropSpikes(raw));
+  const rows = walkPieces(collapseStays(dropSpikes(raw)));
+  if (rows.length === 1) rows[0].id = baseId;
+  else rows.forEach(function (r, k) { r.id = baseId + '_' + (r.start ? Math.round(Date.parse(r.start) / 1000).toString(36) : String(k)); });
+  return rows;
+}
+/** Cleaned points → the walks and rides in them. */
+function walkPieces(all) {
   // a recording left running splits where you stayed put for 45+ minutes, or the GPS went quiet for 30+ minutes
   const SPLIT_STAY = 45 * 60000, SPLIT_GAP = 30 * 60000;
   const parts = [];
@@ -1743,8 +1796,6 @@ function trackSummaries(raw) {
     });
   });
   if (!rows.length) rows = [walkSummary(all)].filter(Boolean);
-  if (rows.length === 1) rows[0].id = baseId;
-  else rows.forEach(function (r, k) { r.id = baseId + '_' + (r.start ? Math.round(Date.parse(r.start) / 1000).toString(36) : String(k)); });
   return rows;
 }
 
@@ -1949,4 +2000,204 @@ function encodePolyline(pts) {
     out += enc(la - pLat) + enc(ln - pLng); pLat = la; pLng = ln;
   });
   return out;
+}
+
+/* ---- Google Maps Timeline (Dec 2026): the location-history.json that Google Maps exports. A third source: it only fills the time
+   your own recordings don't cover, and its rows have ids starting tl_. Keep these functions identical in index.html and Code.gs. ---- */
+/** The part of the file from a day on. The iPhone file holds years, oldest first, so only its end is read. */
+function timelineSegs(text, fromDay) {
+  if (/^\s*\[/.test(text)) {
+    try {
+      const re = /"startTime"\s*:\s*"(\d{4}-\d{2}-\d{2})/g;
+      let m;
+      while ((m = re.exec(text))) {
+        if (m[1] < fromDay) continue;
+        return JSON.parse('[' + text.slice(text.lastIndexOf('{', m.index), text.lastIndexOf(']')) + ']');
+      }
+      return [];
+    } catch (e) { /* laid out differently: read all of it */ }
+  }
+  const all = JSON.parse(text);
+  return Array.isArray(all) ? all : all.semanticSegments || [];
+}
+/** "geo:64.1,-21.9" (iPhone) or "64.1°, -21.9°" (Android) */
+function timelineSpot(s) {
+  const m = String(s || '').match(/(-?\d+(?:\.\d+)?)°?\s*,\s*(-?\d+(?:\.\d+)?)/);
+  return m ? { lat: +m[1], lng: +m[2] } : null;
+}
+/** Walks and rides from Timeline between two moments (ms), leaving out every stretch in covered ([[from, to], …] ms). */
+function timelineRows(segs, from, to, covered) {
+  let pts = [];
+  const acts = [];
+  segs.forEach(function (s) {
+    const a = Date.parse(s.startTime), b = Date.parse(s.endTime);
+    if (!isFinite(a)) return;
+    if (s.activity) acts.push({ a: a, b: b, type: String((s.activity.topCandidate || {}).type || '').toLowerCase().replace(/_/g, ' ') });
+    (s.timelinePath || []).forEach(function (q) {
+      const p = timelineSpot(q.point), t = q.time ? Date.parse(q.time) : a + (+q.durationMinutesOffsetFromStartTime || 0) * 60000;
+      if (p && isFinite(t) && t >= from && t <= to) pts.push({ lat: p.lat, lng: p.lng, t: t, ele: null });
+    });
+  });
+  pts.sort(function (x, y) { return x.t - y.t; });
+  pts = pts.filter(function (q, k) { return !k || q.t > pts[k - 1].t; });
+  const inside = function (list, t) { return list.some(function (c) { return t >= c[0] && t <= c[1]; }); };
+  const flights = acts.filter(function (x) { return /fly/.test(x.type); }).map(function (x) { return [x.a, x.b]; });
+  const out = (covered || []).concat(flights);
+  // stretches with nothing taken out of the middle
+  const runs = [];
+  let cur = [];
+  pts.forEach(function (q) {
+    const last = cur[cur.length - 1];
+    if (inside(out, q.t)) { if (cur.length) runs.push(cur); cur = []; return; }
+    const cut = last && (out.some(function (c) { return c[0] > last.t && c[1] < q.t; }) || distM(last, q) / ((q.t - last.t) / 1000) > 110);
+    if (cut) { runs.push(cur); cur = []; }
+    cur.push(q);
+  });
+  if (cur.length) runs.push(cur);
+  // what Google thinks a ride was, by the time they share
+  const kindOf = function (r) {
+    const a = Date.parse(r.start), b = Date.parse(r.end), sum = {};
+    acts.forEach(function (x) {
+      const k = /train|subway|tram/.test(x.type) ? 'train' : /bus/.test(x.type) ? 'bus' : /vehicle/.test(x.type) ? 'car' : '';
+      const o = Math.min(b, x.b) - Math.max(a, x.a);
+      if (k && o > 0) sum[k] = (sum[k] || 0) + o;
+    });
+    const best = Object.keys(sum).sort(function (x, y) { return sum[y] - sum[x]; })[0];
+    return best && sum[best] >= (b - a) * 0.4 ? best : '';
+  };
+  const rows = [];
+  runs.forEach(function (run) {
+    if (run.length < 3) return;
+    walkPieces(collapseStays(dropSpikes(run))).forEach(function (r) {
+      // Timeline marks about a point a minute, so the small wobbles around a building stay out
+      if (!r.start || +r.distance_m < 300 || +r.points < 3) return;
+      // Google's own label decides (a fast coach isn't a train); with none, only a bullet train's pace says train by itself
+      if (r.kind) r.kind = kindOf(r) || (+r.distance_m / Math.max(60, (Date.parse(r.end) - Date.parse(r.start)) / 1000) > 45 ? 'train' : 'ride');
+      r.id = 'tl_' + Math.round(Date.parse(r.start) / 1000).toString(36);
+      rows.push(r);
+    });
+  });
+  return rows;
+}
+/** The time your own recordings cover on a trip: each recording from its first moment to its last, with 3 minutes either side. */
+function recordedSpans(tracks) {
+  const by = {};
+  tracks.forEach(function (k) {
+    if (!k.start || !k.end || String(k.id).indexOf('tl_') === 0) return;
+    const base = String(k.id).split('_').slice(0, 2).join('_'), a = Date.parse(k.start) - 180000, b = Date.parse(k.end) + 180000;
+    by[base] = by[base] ? [Math.min(by[base][0], a), Math.max(by[base][1], b)] : [a, b];
+  });
+  return Object.keys(by).map(function (k) { return by[k]; });
+}
+
+/* ---- Apple Health, as the Health shortcut writes it: one line per day, "Nov 3, 2026 at 12:56 AM9861" (steps, whole numbers) and
+   "Nov 3, 2026 at 12:56 AM9.861" (distance, with decimals), in any order. Identical in index.html and Code.gs. ---- */
+function healthDays(text, unit) {
+  const MON = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+  const pad = function (n) { return String(n).padStart(2, '0'); };
+  const num = function (s) {
+    s = String(s).trim();
+    if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) return s.replace(/,/g, '');   // 14,418
+    return s.replace(',', '.');                                            // 10,49 where commas are decimals
+  };
+  const days = {};
+  let asked = String(unit || '').toLowerCase(), pending = '';
+  String(text || '').replace(/[\u00a0\u202f\u2009]/g, ' ').split(/\r?\n/).forEach(function (line) {
+    let m, day = '', rest = line.trim();
+    if ((m = rest.match(/(\d{4})-(\d{2})-(\d{2})/))) day = m[0];
+    else if ((m = rest.match(/([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})/)) && MON.indexOf(m[1].slice(0, 3).toLowerCase()) >= 0) day = m[3] + '-' + pad(MON.indexOf(m[1].slice(0, 3).toLowerCase()) + 1) + '-' + pad(m[2]);
+    else if ((m = rest.match(/(\d{1,2})\.?\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})/)) && MON.indexOf(m[2].slice(0, 3).toLowerCase()) >= 0) day = m[3] + '-' + pad(MON.indexOf(m[2].slice(0, 3).toLowerCase()) + 1) + '-' + pad(m[1]);
+    if (day) {
+      rest = rest.slice(m.index + m[0].length).replace(/^[\s,T]*(?:at\s+)?\d{1,2}:\d{2}(?::\d{2}(?!\d))?\s*(?:[ap]\.?m\.?)?/i, '');
+      pending = day;
+    } else if (!pending) return;
+    const v = rest.match(/(\d[\d.,]*)\s*(km|mi|miles?|m|count|steps)?\s*$/i);
+    if (!v) return;
+    const s = num(v[1]), n = parseFloat(s), u = (v[2] || '').toLowerCase();
+    if (/^(km|mi)/.test(u)) asked = asked || u.slice(0, 2);
+    const d = days[pending] || (days[pending] = {});
+    if (n > 0) { if (/^(km|mi)/.test(u) || (/\./.test(s) && !/count|steps/.test(u))) d.dist = n; else d.steps = Math.round(n); }
+    pending = '';
+  });
+  const list = Object.keys(days).sort().map(function (d) { return { day: d, steps: days[d].steps || 0, dist: days[d].dist || 0 }; })
+    .filter(function (x) { return x.steps || x.dist; });
+  // miles or kilometres? A step is about 0.7 m; read as km, a list in miles would make it under 0.58
+  if (!/^(km|mi)/.test(asked)) {
+    let st = 0, ds = 0;
+    list.forEach(function (x) { if (x.steps && x.dist) { st += x.steps; ds += x.dist; } });
+    asked = st && ds * 1000 / st < 0.58 ? 'mi' : 'km';
+  }
+  return { unit: /^mi/.test(asked) ? 'mi' : 'km', days: list.map(function (x) { return { day: x.day, steps: x.steps, walk_m: Math.round(x.dist * (/^mi/.test(asked) ? 1609.344 : 1000)) }; }) };
+}
+
+/** Google Maps' Timeline export, shared to "Send to Travel Hub". Fills the days of one trip: the one asked for, else the one you're on,
+    else the last one you came back from. Only that trip's dates are read, and nothing else in the file is kept. */
+function timelineIn(text, p) {
+  const today = Utilities.formatDate(new Date(), 'UTC', 'yyyy-MM-dd');
+  const trips = readTable('Trips').filter(function (t) { return t.start && t.start <= shiftDay(today, 1); });
+  const asked = p.trip && String(p.trip).toLowerCase() !== 'auto' ? resolveTripParam(p.trip) : '';
+  const ends = function (t) { return t.end || t.start; };
+  const trip = trips.filter(function (t) { return asked ? t.id === asked : ends(t) >= shiftDay(today, -1); })[0] ||
+    trips.slice().sort(function (a, b) { return ends(b).localeCompare(ends(a)); })[0];
+  const say = function (msg) { if (p.format === 'text') return msg; throw new Error(msg); };
+  if (!trip) return say('That looks like your Timeline, but there\'s no trip to add it to yet.');
+  const tz = trip.timezone || 'UTC';
+  let segs;
+  try { segs = timelineSegs(text, shiftDay(trip.start, -2)); } catch (e) { return say('Couldn\'t read that Timeline file. Export it again and share it straight from Google Maps.'); }
+  const mine = readTable('Tracks').filter(function (k) { return k.trip_id === trip.id; });
+  const clock = function (iso, f) { return Utilities.formatDate(new Date(iso), tz, f); };
+  const rows = timelineRows(segs, Date.parse(shiftDay(trip.start, -1) + 'T00:00:00Z'), Date.parse(shiftDay(ends(trip), 2) + 'T00:00:00Z'), recordedSpans(mine));
+  const skip = JSON.parse(PropertiesService.getScriptProperties().getProperty('TL_SKIP') || '[]');
+  const ok = rows.filter(function (r) {
+    let d = clock(r.start, 'yyyy-MM-dd');
+    if (clock(r.start, 'HH:mm') < '04:00') d = shiftDay(d, -1);
+    r.day = d; r.trip_id = trip.id; r.timezone = tz; r.start_time = clock(r.start, 'HH:mm'); r.end_time = clock(r.end, 'HH:mm');
+    return d >= trip.start && d <= ends(trip) && skip.indexOf(r.id) < 0;
+  });
+  if (!ok.length) return say('Read your Timeline: nothing to add to ' + trip.name + '. Your own recordings already cover it, or Timeline has nothing for those days.');
+  return withLock(function () {
+    const out = saveTimeline(ok);
+    if (p.format !== 'text') return out.rows;
+    if (!out.fresh) return 'Timeline: ' + trip.name + ' already has all of that.';
+    const n = ok.filter(function (r) { return r.kind; }).length, w = ok.length - n, days = {};
+    ok.forEach(function (r) { days[r.day] = 1; });
+    const list = Object.keys(days).sort(), word = function (d) { return Utilities.formatDate(new Date(d + 'T12:00:00Z'), 'UTC', 'd MMM'); };
+    return 'Timeline, ' + trip.name + ': ' + [w ? w + (w === 1 ? ' walk' : ' walks') : '', n ? n + (n === 1 ? ' ride' : ' rides') : ''].filter(String).join(' and ') +
+      ' on ' + list.length + (list.length === 1 ? ' day' : ' days') + ' (' + word(list[0]) + (list.length > 1 ? ' to ' + word(list[list.length - 1]) : '') + '), ' + out.fresh + ' of them new.';
+  });
+}
+
+/** Writes Timeline rows in one go. A walk already there is refreshed (its name, note and Train / Bus / Car stay); an older reading of
+    the same stretch under another id makes way. Call inside withLock. */
+function saveTimeline(rows) {
+  const sh = sheet('Tracks');
+  if (headersOf(sh).indexOf('kind') < 0) setup();
+  const now = new Date().toISOString(), have = {}, ids = {};
+  let fresh = 0;
+  rows.forEach(function (r) { ids[r.id] = 1; });
+  readTable('Tracks').filter(function (k) { return /^tl_/.test(k.id); }).forEach(function (k) {
+    have[k.id] = k;
+    if (ids[k.id] || !rows.some(function (r) { return r.trip_id === k.trip_id && overlapMs(r, k) > 0.5 * (Date.parse(k.end) - Date.parse(k.start)); })) return;
+    deleteRow('Tracks', k.id);
+  });
+  const add = [];
+  rows.forEach(function (r) {
+    const k = have[r.id];
+    r.updated = now;
+    if (!k) { r.created = r.created || now; add.push(r); fresh++; return; }
+    r.title = k.title; r.note = k.note; r.created = k.created;
+    if (r.kind && k.kind && k.kind !== 'ride') r.kind = k.kind;
+    if (k.polyline !== r.polyline || k.end !== r.end || k.kind !== r.kind) updateRow('Tracks', r.id, r);
+  });
+  if (add.length) {
+    const hdr = headersOf(sh), range = sh.getRange(sh.getLastRow() + 1, 1, add.length, hdr.length);
+    range.setNumberFormat('@');
+    range.setValues(add.map(function (r) { return hdr.map(function (h) { return r[h] !== undefined && r[h] !== null ? String(r[h]) : ''; }); }));
+  }
+  return { rows: rows, fresh: fresh };
+}
+function overlapMs(a, b) { return Math.max(0, Math.min(Date.parse(a.end), Date.parse(b.end)) - Math.max(Date.parse(a.start), Date.parse(b.start))); }
+function skipTimeline(id) {
+  const props = PropertiesService.getScriptProperties(), list = JSON.parse(props.getProperty('TL_SKIP') || '[]');
+  if (list.indexOf(id) < 0) props.setProperty('TL_SKIP', JSON.stringify(list.concat([id]).slice(-400)));
 }

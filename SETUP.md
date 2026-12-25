@@ -179,6 +179,19 @@ Good to know:
 
 ---
 
+### Google Timeline, for the days you didn't record
+
+The same **Send to Travel Hub** shortcut takes Google Maps' Timeline. Google has no way to send it by itself, so this one stays a few taps, about once a week:
+
+1. **Google Maps** → your profile picture → **Settings** → **Location & Privacy** (called **Personal content** in some versions) → **Export Timeline data**.
+2. When the share sheet opens, pick **Send to Travel Hub** instead of Save to Files.
+
+It says e.g. *Timeline, Japan 2027: 12 walks and 5 rides on 6 days (29 Dec to 4 Jan), 9 of them new.*
+
+- It fills in the trip you're on, or the last one you came back from. Your own recordings always win: Timeline only adds the time they don't cover, drawn fainter.
+- Google exports everything it has each time. The file goes through your own script, which keeps only that trip's days. To keep it on your phone entirely, choose **Save to Files** instead, then in the app's **Log** tap **Fill gaps from Google Timeline** and pick the file. That also works for any older trip, and lets you choose the days.
+- Remove a Timeline walk in the app and it stays removed.
+
 ## 7d. Reels to places: "Reel to Hub" (screenshot → Share)
 
 See a place in an Instagram reel? Screenshot it, share the screenshot, done. The phone reads the words off the picture and sends only those words to your Sheet. Claude works out the places at its next scheduled check, and they wait in **Saved** for Keep or ✕.
@@ -222,3 +235,21 @@ Good to know:
 ## Next steps (step 2)
 
 Map view of a trip, drag-to-day planning, and hours-aware day suggestions.
+
+## 7e. Steps and distance from Health, every night
+
+**Make the shortcut once.** In **Shortcuts**, tap **+** and name it **Health to Hub**. Then:
+
+1. **Find Health Samples**: Type is **Steps**; Start Date **is in the last 4 days**; Group by **Day**; Sort by **Start Date**.
+2. **Repeat with Each** (Health Samples). Inside it, a **Text** with **Repeat Item** → *Start Date*, a space, **Repeat Item** → *Value*.
+3. After End Repeat, **Combine Text** (Repeat Results, **New Lines**).
+4. The same three again for **Walking + Running Distance**, with Unit **km**: Find Health Samples, Repeat with Each with its Text, Combine Text.
+5. **Text**: the first **Combined Text**, a new line, the second **Combined Text**.
+6. **Get Contents of URL**: your Web app URL (ending in `/exec`). Tap **›** → **Method** POST, **Request Body** JSON, add Text fields: `action` = `health`, `token` = your passphrase, `format` = `text`, `text` = the **Text** from step 5.
+7. **Show Notification** with **Contents of URL**. It says e.g. *Health: 4 days saved. Tue 29 Dec: 14,418 steps, 10.5 km (6.5 mi).*
+
+**Every night:** **Automation** tab → **+** → **Time of Day** (say 9:45pm, Daily, **Run Immediately**) → **Health to Hub**.
+
+- An iPhone only hands over Health data while it's unlocked. If it's locked at that moment the shortcut fails, and the next night's run fills the gap, since it always sends the last 4 days.
+- Only days on a trip are kept. They go into that day's **How far** card; anything you typed about rides stays.
+- To catch up a whole trip, copy the list and paste it in the app: Log → the **How far** card → **Paste many days from Health**.
