@@ -4906,12 +4906,12 @@ function initRange() {
 const CW = 1080, CH = 1350, CINK = '#1a1a1a', CSOFT = '#5f5f5f';
 const CFONT = 'Jost, Futura, "Century Gothic", "Hiragino Sans", sans-serif';
 const CAROUSEL_OPS = ['saveCarousel', 'deleteCarousel'];
-const SLIDE_KINDS = { cover: 'Cover', map: 'Map', days: 'Days', hours: 'Hours', words: 'Just words' };
-const COVER_BOX = { x: 96, y: 120, w: 748, h: 900 }, MAP_BOX = { x: 84, y: 84, w: 912, h: 940 }, FULL_BOX = { x: 0, y: 0, w: CW, h: CH };
+const SLIDE_KINDS = { cover: 'Cover', map: 'Map', days: 'Days', hours: 'Hours', habit: 'A habit', words: 'Just words' };
+const HABIT_BOX = { x: 60, y: 300, w: 1000, h: 960 }, COVER_BOX = { x: 96, y: 120, w: 748, h: 900 }, MAP_BOX = { x: 84, y: 84, w: 912, h: 940 }, FULL_BOX = { x: 0, y: 0, w: CW, h: CH };
 const HOURS_BOX = { x: 72, y: 90, w: 400, h: 1150 }, WORDS_BOX = { x: 72, y: 72, w: 936, h: 800 };
-const photoBox = k => ({ cover: COVER_BOX, hours: HOURS_BOX, words: WORDS_BOX })[k] || FULL_BOX;
-const LOOKS = { cover: ['full', 'faded', 'none'], map: ['faded', 'none'], days: ['faded', 'none'], hours: ['full', 'none'], words: ['full', 'faded', 'none'] };
-const LOOK_DEF = { cover: 'full', map: 'faded', days: 'none', hours: 'full', words: 'none' };
+const photoBox = k => ({ cover: COVER_BOX, hours: HOURS_BOX, habit: HABIT_BOX, words: WORDS_BOX })[k] || FULL_BOX;
+const LOOKS = { cover: ['full', 'faded', 'none'], map: ['faded', 'none'], days: ['faded', 'none'], hours: ['full', 'none'], habit: ['full', 'none'], words: ['full', 'faded', 'none'] };
+const LOOK_DEF = { cover: 'full', map: 'faded', days: 'none', hours: 'full', habit: 'full', words: 'none' };
 const lookOf = s => LOOKS[s.k].includes(s.look) ? s.look : LOOK_DEF[s.k];
 
 const carouselsOf = tripId => (db.carousels || []).filter(r => r.trip_id === tripId).sort((a, b) => String(b.created).localeCompare(String(a.created)));
@@ -4975,6 +4975,45 @@ function smoothRun(p, sigma, weight) {
     return { x: q.x * (1 - w) + X / W * w, y: q.y * (1 - w) + Y / W * w };
   });
 }
+/** A recording left running for days is one row with no times on its path, but its pauses have both a time and a place: line
+    them up along the path, in order, and it comes apart into days. Null when it has too few pauses to tell. */
+function splitByDays(k, pts) {
+  const st = trackStays(k).map(x => ({ ...x, day: (dayClockIn(x.a * 1000, k.timezone) || {}).day })), n = st.length, m = pts.length;
+  const days = [...new Set(st.map(x => x.day))]; if (n < 4 || days.length < 2 || m < 4) return null;
+  let prev = null; const back = [];
+  st.forEach(x => { const cur = new Float64Array(m), bk = new Int32Array(m); let best = Infinity, bj = 0;
+    for (let j = 0; j < m; j++) { const v = prev ? prev[j] : 0; if (v < best) { best = v; bj = j; } cur[j] = best + Math.min(300, meters(x, pts[j])); bk[j] = bj; } back.push(bk); prev = cur; });
+  let j = 0; prev.forEach((v, i) => { if (v < prev[j]) j = i; });
+  const at = []; for (let i = n - 1; i >= 0; i--) { at[i] = j; j = back[i][j]; }
+  let from = 0; return days.map((d, i) => { const last = st.map(x => x.day).lastIndexOf(d), to = i === days.length - 1 ? m - 1 : at[last], piece = pts.slice(from, to + 1); from = to; return { day: d, pts: piece }; }).filter(x => x.pts.length > 1);
+}
+/** Is this spot in the water? From the shorelines fetched so far; false where we don't know. */
+function inSea(p, been) {
+  for (const g of czGrounds) {
+    if (g.state !== 'ok' || !g.ground.osm || g.country || p.lat < g.box.s || p.lat > g.box.n || p.lng < g.box.w || p.lng > g.box.e) continue;
+    if (!g.sea) { const k = Math.cos((g.box.s + g.box.n) / 2 * Math.PI / 180) * 111320, N = 1100, mpp = Math.max((g.box.e - g.box.w) * k, (g.box.n - g.box.s) * 111320) / N, B = { x: 0, y: 0, w: N, h: N };
+      const P = czProj({ lat: (g.box.s + g.box.n) / 2, lng: (g.box.w + g.box.e) / 2, mpp }, B); g.sea = { P, N, a: landOf(g, P, B, been) }; }
+    const q = g.sea.P(p), x = Math.round(q.x), y = Math.round(q.y); if (x < 0 || y < 0 || x >= g.sea.N || y >= g.sea.N) return false;
+    return g.sea.a[y * g.sea.N + x] < .5;
+  }
+  return false;
+}
+/** Nobody walks on water. A rough GPS fix draws a straight line out over the sea and straight back: take it out. In Timeline,
+    which marks a point a minute, a long hop across the water is a gap, not a walk: break the path there. Bridges stay. */
+function offTheSea(pts, tl, been) {
+  const wet = (a, b) => { const d = meters(a, b), n = Math.max(2, Math.ceil(d / 25)); let w = 0; for (let i = 1; i < n; i++) if (inSea({ lat: a.lat + (b.lat - a.lat) * i / n, lng: a.lng + (b.lng - a.lng) * i / n }, been)) w += d / n; return w; };
+  let p = pts;
+  for (let i = 0; i < p.length - 2; i++) {
+    if (meters(p[i], p[i + 1]) < 220) continue;
+    for (let j = Math.min(p.length - 1, i + 8); j > i + 1; j--) {
+      if (meters(p[i], p[j]) > 300 || meters(p[j - 1], p[j]) < 220 || wet(p[i], p[i + 1]) < 60 || wet(p[j - 1], p[j]) < 60) continue;
+      p = p.slice(0, i + 1).concat(p.slice(j)); break;
+    }
+  }
+  if (!tl) return [p];
+  const out = [[p[0]]]; for (let i = 1; i < p.length; i++) { if (meters(p[i - 1], p[i]) > 200 && wet(p[i - 1], p[i]) > 80) out.push([]); out[out.length - 1].push(p[i]); }
+  return out.filter(x => x.length > 1);
+}
 const shortPlace = s => String(s || '').split(/ \/| - | – |, /)[0].trim();
 let czMemo = { key: '', v: null }, czCalm = { key: '', v: null };
 /** Everything a carousel draws from: its days, cleaned paths, places, areas and distances. */
@@ -4983,18 +5022,29 @@ function carouselScene(t, c) {
   const newest = list => list.reduce((m, x) => String(x.updated || x.created || '') > m ? String(x.updated || x.created) : m, '');
   const logs = db.log.filter(mine), tr = liveTracks().filter(mine);
   const base = [t.id, c.from, c.to, logs.length, newest(logs), tr.map(k => k.id).join().length, newest(tr), Object.keys(routeCache).length].join('|');
-  const key = base + JSON.stringify([c.soft, c.at]);
+  const key = base + JSON.stringify([c.soft, c.at, c.cut, czGroundV]);
   if (czMemo.key === key) return czMemo.v;
   const data = recapData(t, { kind: 'dates', from: c.from, to: c.to });
   const days = []; for (let d = c.from, n = 0; d <= c.to && n < 400; d = addDays(d, 1), n++) days.push(d);
   const inside = new Set(days);
-  if (czCalm.key !== base) {
-    const all = [...data.stops, ...data.walks.flatMap(w => w.pts)];
+  // the recordings of these days; one left running for days comes apart into its days
+  let raws = [];
+  tracksOf(t.id).forEach(k => {
+    const [a, b] = spanOf(k), pts = trackPts(k), multi = b - a > 30 * 36e5, end = multi ? (dayClockIn(b, t.timezone) || {}).day || k.day : k.day;
+    if (pts.length < 2 || end < c.from || k.day > c.to) return;
+    const parts = multi ? splitByDays(k, pts) : null;
+    if (parts) parts.forEach(x => { if (inside.has(x.day)) raws.push({ id: k.id + '#' + x.day, day: x.day, tl: isTl(k), pts: x.pts }); });
+    else if (inside.has(k.day)) raws.push({ id: k.id, day: k.day, tl: isTl(k), pts, multi, end });
+  });
+  const seen = raws.flatMap(r => r.pts.filter((_, i) => i % 5 === 0)), before = raws.reduce((n, r) => n + r.pts.length, 0);
+  raws = raws.flatMap(r => offTheSea(r.pts, r.tl, seen).map(pts => ({ ...r, pts })));
+  const calmKey = base + '|' + before + '|' + raws.length + '|' + raws.reduce((n, r) => n + r.pts.length, 0);
+  if (czCalm.key !== calmKey) {
+    const all = [...data.stops, ...raws.flatMap(w => w.pts)];
     const o = all.length ? { lat: all.reduce((s, p) => s + p.lat, 0) / all.length, lng: all.reduce((s, p) => s + p.lng, 0) / all.length } : { lat: 0, lng: 0 };
     const kx = 111320 * Math.cos(o.lat * Math.PI / 180), xy = p => ({ x: (p.lng - o.lng) * kx, y: -(p.lat - o.lat) * 111320 });
-    const raws = data.walks.filter(w => inside.has(w.day)).map(w => { const k = tr.find(x => x.id === w.id), [a, b] = spanOf(k); return { id: w.id, day: w.day, tl: w.tl, pts: w.pts, multi: b - a > 30 * 36e5 }; });
     // a day with no recording: its walking legs, along the streets when the route is known
-    const has = new Set(raws.map(r => r.day)); raws.filter(r => r.multi).forEach(r => { const e = dayClockIn(Date.parse(tr.find(x => x.id === r.id).end), t.timezone); for (let d = r.day; e && d <= e.day; d = addDays(d, 1)) has.add(d); });
+    const has = new Set(raws.map(r => r.day)); raws.filter(r => r.multi).forEach(r => { for (let d = r.day; d <= r.end; d = addDays(d, 1)) has.add(d); });
     data.tracks.forEach(x => { if (has.has(x.day)) return; x.pts.forEach((b, k) => { const a = x.pts[k - 1]; if (!k || b.wandered || b.ride) return; const mode = b.mode || guessMode(a, b);
       if (mode !== 'walk' || meters(a, b) > 6000 || meters(a, b) < 15) return;
       const pl = routeCache[routeKey({ from: [a.lat, a.lng], to: [b.lat, b.lng], mode })];
@@ -5008,7 +5058,7 @@ function carouselScene(t, c) {
       [...at.keys()].sort((a, b) => a - b).concat(p.length - 1).forEach(i => { const leg = p.slice(from, i + 1); if (at.has(from)) leg[0] = at.get(from); if (at.has(i)) leg[leg.length - 1] = at.get(i); if (leg.length > 1) r.legs.push(leg); from = i; });
     });
     const ok = raws.filter(r => r.legs.length); calmPaths(ok);
-    czCalm = { key: base, v: { o, kx, xy, runs: ok.filter(r => r.pts.length > 3 && r.m > 60) } };
+    czCalm = { key: calmKey, v: { o, kx, xy, runs: ok.filter(r => r.pts.length > 3 && r.m > 60) } };
   }
   const { o, kx, xy, runs } = czCalm.v, ll = p => ({ lat: o.lat - p.y / 111320, lng: o.lng + p.x / kx });
   const softs = (c.soft || []).map(s => ({ ...xy(s), r: s.r, sigma: s.sigma }));
@@ -5017,6 +5067,10 @@ function carouselScene(t, c) {
     softs.forEach(s => { if (!p.some(q => Math.hypot(q.x - s.x, q.y - s.y) < s.r)) return;
       p = smoothRun(p, s.sigma / 16, q => Math.min(1, Math.max(0, (s.r - Math.hypot(q.x - s.x, q.y - s.y)) / (s.r * .35)))); });
     return { id: r.id, day: r.day, tl: r.tl, guess: r.guess, multi: r.multi, m: r.m, pts: p.map(ll) };
+  }).flatMap(p => {
+    let bits = [p.pts];
+    (c.cut || []).filter(x => x.id === p.id).forEach(x => { bits = bits.flatMap(b => { const i = b.reduce((m, q, i) => { const d = meters(q, x); return d < m[0] ? [d, i] : m; }, [80, -1])[1]; if (i < 0) return [b]; let a = i, z = i; while (a > 0 && meters(b[a - 1], x) < x.r) a--; while (z < b.length - 1 && meters(b[z + 1], x) < x.r) z++; return [b.slice(0, a), b.slice(z + 1)].filter(q => q.length > 1); }); });
+    return bits.map(pts => ({ ...p, pts }));
   });
   // places: one per spot, however many times you went
   const places = new Map();
@@ -5069,6 +5123,34 @@ function dayHours(sc, d) {
   return out;
 }
 const hoursDays = sc => sc.days.filter(d => dayHours(sc, d).length > 1);
+/** Every visit to a place on these days: from the pauses your recordings and Timeline saw there, else the time you logged. */
+function habitVisits(t, sc, p) {
+  if (!p) return [];
+  const own = liveTracks().filter(k => k.trip_id === t.id && !isTl(k) && k.start && k.end).map(spanOf), inside = new Set(sc.days), by = {};
+  const add = (d, a, b, tl) => { const l = (by[d] ||= []), x = l.find(q => a - q.b < 8 && q.a - b < 8); if (x) { x.a = Math.min(x.a, a); x.b = Math.max(x.b, b); x.tl = x.tl && tl; } else l.push({ day: d, a, b, tl }); };
+  const others = sc.places.filter(q => q !== p && !(p.stay && q.stay)), seen = (a, b) => own.some(([s, e]) => a * 1000 >= s - 6e4 && a * 1000 <= e + 6e4);
+  const here = (x, d) => !others.some(q => meters(x, q) < d);
+  // Timeline is off by more than a recording, so it gets a little more room
+  tripPauses(t.id).forEach(x => { const d = meters(x, p), tl = !seen(x.a); if (!inside.has(x.day) || x.night || x.min < 10 || d > (tl ? 130 : 90) || !here(x, d)) return; const a = minsOf(x.from); add(x.day, a, a + x.min, tl); });
+  // one path ends at the door and the next starts a little way off: you were inside in between
+  const ks = liveTracks().filter(k => k.trip_id === t.id && k.start && k.end).sort((a, b) => String(a.start).localeCompare(String(b.start)));
+  ks.forEach((B, i) => { const A = ks[i - 1]; if (!A || !(isTl(A) || isTl(B))) return; const a = Date.parse(A.end) / 1000, b = Date.parse(B.start) / 1000; if (b - a < 600 || b - a > 5 * 3600) return;
+    const pa = trackPts(A).slice(-1)[0], pb = trackPts(B)[0]; if (!pa || !pb) return; const da = meters(pa, p), z = meters(pb, p); if (Math.min(da, z) > 60 || Math.max(da, z) > 450 || !here(da < z ? pa : pb, Math.min(da, z))) return;
+    const f = dayClockIn(a * 1000, t.timezone); if (f && inside.has(f.day)) add(f.day, minsOf(f.time), minsOf(f.time) + Math.round((b - a) / 60), true); });
+  sc.data.stops.filter(s => s.key === p.key && s.time && s.dwell >= 10 && !by[s.day]).forEach(s => add(s.day, minsOf(s.time), minsOf(s.time) + s.dwell, false));
+  const all = sc.days.flatMap(d => (by[d] || []).sort((a, b) => a.a - b.a)), len = x => x.b - x.a, mid = all.map(len).sort((a, b) => a - b)[Math.floor(all.length / 2)] || 0;
+  // the day's real visit: its longest, unless that was only passing by. The others can be ticked on
+  all.forEach(x => { x.on = len(x) >= mid * .25 && !by[x.day].some(q => q !== x && (len(q) > len(x) || (len(q) === len(x) && q.a < x.a))); });
+  return all;
+}
+/** Places you kept going back to, most days first. */
+function habits(t, sc) {
+  if (sc.habits) return sc.habits;
+  return sc.habits = sc.places.filter(p => !p.stay).map(p => { const v = habitVisits(t, sc, p); return { p, all: v, v: v.filter(x => x.on), n: v.filter(x => x.on).length }; }).filter(h => h.n > 2).sort((a, b) => b.n - a.n);
+}
+const visitKey = x => x.day + ' ' + x.a;
+const habitOf = (t, sc, s) => { const h = habits(t, sc).find(h => h.p.key === s.place) || habits(t, sc)[0]; if (!h || !s.vis) return h || null;
+  const v = h.all.filter(x => s.vis[visitKey(x)] ?? x.on); return { ...h, v, n: new Set(v.map(x => x.day)).size }; };
 const placeShown = (c, p) => c.hide['p:' + p.key] ? false : c.show[p.key] ? true : p.def;
 const pathShown = (c, p) => !c.hide[p.id];
 const placeName = (c, p) => c.names[p.key] != null ? c.names[p.key] : p.name || shortPlace(p.title);
@@ -5134,8 +5216,11 @@ const czCanvas = (w, h) => { const c = document.createElement('canvas'); c.width
 const alphaCanvas = (a, w, h) => { const c = czCanvas(w, h), x = c.getContext('2d'), im = x.createImageData(w, h), d = im.data; for (let i = 0; i < a.length; i++) d[i * 4 + 3] = Math.max(0, Math.min(255, a[i] * 255)); x.putImageData(im, 0, 0); return c; };
 /** 1 on land, 0 on water, for a box of the slide. All land until the shoreline arrives. */
 function landArray(P1, v, box, been) {
-  const N = box.w * box.h, g = czGround(P1, v, box);
-  if (!g || g.state !== 'ok') return new Float32Array(N).fill(1);
+  const g = czGround(P1, v, box);
+  return !g || g.state !== 'ok' ? new Float32Array(box.w * box.h).fill(1) : landOf(g, P1, box, been);
+}
+function landOf(g, P1, box, been) {
+  const N = box.w * box.h;
   const P0 = p => { const q = P1(p); return { x: q.x - box.x, y: q.y - box.y }; }; P0.inv = (x, y) => P1.inv(x + box.x, y + box.y);
   const P = p => { const q = P0(p); return { x: q.x * 2, y: q.y * 2 }; }; P.inv = (x, y) => P0.inv(x / 2, y / 2); P.metersPerPx = P1.metersPerPx / 2;
   const c = czCanvas(box.w, box.h), x = c.getContext('2d', { willReadFrequently: true });
@@ -5194,8 +5279,8 @@ function carouselPhotos(c) {
   const added = db.artifacts.filter(a => a.trip_id === c.trip_id && (a.kind === 'poster' || (a.kind === 'photo' && !a.log_id)));
   return { added: added.reverse(), trip };
 }
-const autoPhoto = (c, k) => { const p = carouselPhotos(c).trip.filter(x => x.in); return p.length ? p[(k === 'hours' ? 1 : 0) % p.length].a.id : ''; };
-const photoOf = (c, s) => s.photo || c.photo || autoPhoto(c, s.k);
+const autoPhoto = (c, s) => { const p = carouselPhotos(c).trip.filter(x => x.in), at = s.k === 'habit' && s.place && p.find(x => x.l.item_id === s.place || x.l.place_id === s.place); return at ? at.a.id : p.length ? p[(s.k === 'hours' ? 1 : 0) % p.length].a.id : ''; };
+const photoOf = (c, s) => s.photo || c.photo || autoPhoto(c, s);
 function putPhoto(ctx, img, box, pos) {
   const p = Object.assign({ x: .5, y: .5, z: 1 }, pos), iw = img.naturalWidth, ih = img.naturalHeight, k = Math.max(box.w / iw, box.h / ih) * p.z;
   ctx.drawImage(img, box.x - (iw * k - box.w) * p.x, box.y - (ih * k - box.h) * p.y, iw * k, ih * k);
@@ -5228,6 +5313,9 @@ function slideWords(t, c, sc, s) {
   if (s.k === 'cover') return { title: c.name, line: sc.one ? [city && city !== c.name ? city : '', when].filter(Boolean).join(' · ') : nd };
   if (s.k === 'map') return sc.one ? { title: c.name, line: [km, loved ? 'filled circles are the ones I loved' : ''].filter(Boolean).join(' · ') } : { title: 'the ground', line: 'darker where I went back' };
   if (s.k === 'days') return { title: km || `${spell(n)} days`, line: nd, foot: [sc.tl && sc.rec ? 'Black: paths I recorded. Grey: paths from Google Timeline.' : sc.tl ? 'Paths from Google Timeline.' : '', sc.health ? 'Distances from Apple Health.' : ''].filter(Boolean).join(' ') };
+  if (s.k === 'habit') { const h = habitOf(t, sc, s); if (!h) return { title: '', line: '', more: '', foot: '' };
+    const m = h.v.reduce((q, x) => q + x.b - x.a, 0), kind = `${(itemById(h.p.key) || {}).category || ''} ${h.p.title}`, it = c.names[h.p.key] || (/pool|sundlaug|swimming/i.test(kind) ? 'the pool' : /onsen|bath|sent[oō]/i.test(kind) ? 'the bath' : placeName(c, h.p));
+    return { title: it, line: `${spell(h.n)} days out of ${spell(sc.days.length)}`, more: m < 90 ? `about ${Math.round(m / 5) * 5} minutes in all` : `about ${Math.round(m / 60)} hours in all`, foot: `${when}.${h.v.some(x => x.tl) ? ' Paler strips come from Google Timeline.' : ''}` }; }
   if (s.k === 'hours') return { line: 'Photograph where I stopped, paper where I walked.' };
   return { title: '', line: '' };
 }
@@ -5325,6 +5413,27 @@ function drawSlide(ctx, t, c, s, opt = {}) {
         const b = czText(ctx, name, 668, y[i], z, { w: r.love ? 500 : home ? 300 : 400, max: 352 }); hits.push({ type: 'place', key: r.key, x: 560, y: b.y, w: b.x + b.w - 560, h: b.h }); });
     } else if (opt.edit) czText(ctx, 'No day here has two stops with a time', 72, 600, 34, { w: 300, c: CSOFT });
     word('line', 72, 1310, 28, { max: 936 });
+  }
+
+  if (s.k === 'habit') {
+    const h = habitOf(t, sc, s);
+    if (h) {
+      const n = sc.days.length, B = HABIT_BOX, step = Math.min(46, 924 / n), top = 322, bar = step * .78, z = Math.min(25, step * .68);
+      const h0 = Math.floor(Math.min(...h.v.map(x => x.a)) / 60), h1 = Math.max(h0 + 2, Math.ceil(Math.max(...h.v.map(x => x.b)) / 60)), W = 708 / Math.max(3, h1 - h0), X = m => 206 + (m / 60 - h0) * W, Y = d => top + sc.days.indexOf(d) * step, bottom = top + (n - 1) * step + bar;
+      const blocks = h.v.map(x => ({ x: X(x.a), y: Y(x.day), w: Math.max(5, X(x.b) - X(x.a)), h: bar }));
+      photoThrough(ctx, maskFor('habit' + JSON.stringify(blocks) + h.v.map(x => +!!x.tl).join(''), () => { const a = wornBlocks(blocks, B);
+        h.v.forEach((x, i) => { if (!x.tl) return; const b = blocks[i]; for (let y = Math.max(0, Math.floor(b.y - B.y - 3)); y < Math.min(B.h, b.y - B.y + b.h + 3); y++) for (let q = Math.max(0, Math.floor(b.x - B.x - 3)); q < Math.min(B.w, b.x - B.x + b.w + 3); q++) a[y * B.w + q] *= .55; });
+        return alphaCanvas(a, B.w, B.h); }), B, img, s.pos, 1, '#8d8b86');
+      const every = Math.ceil((h1 - h0) / 8); for (let q = h0; q <= h1; q += every) { ctx.save(); ctx.strokeStyle = CINK; ctx.globalAlpha = .14; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(q * 60), 312); ctx.lineTo(X(q * 60), bottom); ctx.stroke(); ctx.restore(); const k = q % 24; czText(ctx, `${k % 12 || 12} ${k < 12 ? 'am' : 'pm'}`, X(q * 60), 300, 22, { a: 'middle', w: 300 }); }
+      const sundays = sc.days.filter(d => parseDate(d).getDay() === 0), off = sundays.length > 1 && sundays.every(d => !h.v.some(x => x.day === d));
+      const dur = m => m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : m + ' min';
+      sc.days.forEach((d, i) => { const D = parseDate(d), v = h.v.filter(x => x.day === d), y = Y(d) + bar * .82, lab = `${DOW_LONG[D.getDay()].slice(0, 3)} ${D.getDate()}`;
+        czText(ctx, lab, 72, y, z, { w: v.length ? 400 : 300, c: v.length ? CINK : '#6b6b6b' });
+        if (v.length) { const l = v[v.length - 1], w = czText(ctx, dur(v.reduce((q, x) => q + x.b - x.a, 0)), 0, 0, z * .92, { w: 300, measure: true }).w, x = X(l.b) + 12; if (x + w < 1030) czText(ctx, dur(v.reduce((q, x) => q + x.b - x.a, 0)), x, y - 1, z * .92, { w: 300, halo: true }); else czText(ctx, dur(v.reduce((q, x) => q + x.b - x.a, 0)), X(v[0].a) - 12, y - 1, z * .92, { w: 300, a: 'end', halo: true }); }
+        const own = s.notes && s.notes[d], say = own != null ? own : !v.length && off && D.getDay() === 0 ? 'a Sunday' : ''; if (say && !v.length) czText(ctx, say, 452, y - 1, z * .92, { w: 300, c: '#6b6b6b', halo: true, max: 560 });
+        hits.push({ type: 'miss', day: d, x: 60, y: Y(d), w: 960, h: bar }); });
+    } else if (opt.edit) czText(ctx, 'No place here has three days yet', 72, 600, 34, { w: 300, c: CSOFT });
+    word('title', 68, 146, 104, { w: 200, ls: 4, max: 940 }); word('line', 72, 206, 34, { max: 936 }); word('more', 72, 248, 34, { w: 300, max: 936 }); word('foot', 72, 1300, 24, { c: CSOFT, max: 936 });
   }
 
   if (s.k === 'words') {
@@ -5499,8 +5608,8 @@ function initCarousel(tripId, cid) {
     $('#cz-add').onclick = addSlide; el.scrollLeft = left; const on = $('.cz-th.on', el); if (on && (on.offsetLeft < left || on.offsetLeft + on.offsetWidth > left + el.clientWidth)) el.scrollLeft = on.offsetLeft - 60;
   };
   const go = i => { at = Math.max(0, Math.min(c.slides.length - 1, i)); setMode(''); tray(); tools(); redraw(); };
-  const addSlide = () => { const S = sc(), kinds = Object.entries({ cover: 'Your photo cut to the land, your walks worn through it', map: 'Your paths and places, named', days: 'A small drawing for every day', hours: 'One day from top to bottom, photo where you stopped', words: 'A line of your own, with or without a photo' }).filter(([k]) => (k !== 'days' || !S.one) && (k !== 'hours' || hoursDays(S).length));
-    openSheet(`<h3>Add a slide</h3>${kinds.map(([k, d]) => `<button class="cz-card" data-k="${k}"><b>${SLIDE_KINDS[k]}</b><span>${d}</span></button>`).join('')}`, sh => $$('[data-k]', sh).forEach(b => b.onclick = () => { closeSheet(); change(() => { c.slides.splice(at + 1, 0, { id: uid('sl'), k: b.dataset.k }); at = Math.min(at + 1, c.slides.length - 1); }); })); };
+  const addSlide = () => { const S = sc(), kinds = Object.entries({ cover: 'Your photo cut to the land, your walks worn through it', map: 'Your paths and places, named', days: 'A small drawing for every day', hours: 'One day from top to bottom, photo where you stopped', habit: habits(t, S)[0] ? `You were at ${placeName(c, habits(t, S)[0].p)} ${habits(t, S)[0].n} days out of ${S.days.length}` : '', words: 'A line of your own, with or without a photo' }).filter(([k]) => (k !== 'days' || !S.one) && (k !== 'hours' || hoursDays(S).length) && (k !== 'habit' || habits(t, S).length));
+    openSheet(`<h3>Add a slide</h3>${kinds.map(([k, d]) => `<button class="cz-card" data-k="${k}"><b>${SLIDE_KINDS[k]}</b><span>${d}</span></button>`).join('')}`, sh => $$('[data-k]', sh).forEach(b => b.onclick = () => { closeSheet(); change(() => { c.slides.splice(at + 1, 0, { id: uid('sl'), k: b.dataset.k, ...(b.dataset.k === 'habit' ? { place: habits(t, S)[0].p.key } : {}) }); at = Math.min(at + 1, c.slides.length - 1); }); })); };
 
   const setMode = m => { mode = m; canvas.classList.toggle('moving', !!m); bar(); };
   const bar = () => {
@@ -5518,7 +5627,7 @@ function initCarousel(tripId, cid) {
 
   const note = () => {
     const el = $('#cz-note'); if (!el) return; const S = sc(), s = cur(), out = [];
-    if (s && s.k !== 'words' && s.k !== 'hours') { if (czGrounds.some(g => g.state === 'loading')) out.push('Fetching the shoreline…'); else if (czGrounds.some(g => g.state === 'fail')) out.push('Couldn’t get the shoreline. <button class="linkbtn" id="cz-shore">Try again</button>'); }
+    if (s && /cover|map|days/.test(s.k)) { if (czGrounds.some(g => g.state === 'loading')) out.push('Fetching the shoreline…'); else if (czGrounds.some(g => g.state === 'fail')) out.push('Couldn’t get the shoreline. <button class="linkbtn" id="cz-shore">Try again</button>'); }
     if (s && s.k === 'days' && S.multi.length) { const k = S.multi[0], r = db.tracks.find(x => x.id === k.id), e = r && dayClockIn(Date.parse(r.end), t.timezone); out.push(`One recording runs ${esc(fmtRange(k.day, e ? e.day : k.day))} without a break, so it can’t be split into days here. Add that .gpx again in the Log and those days fill in.`); }
     if (s && lookOf(s) !== 'none' && !photoOf(c, s)) out.push('No photo yet. Tap Change photo to pick one.');
     el.innerHTML = out.join('<br>'); const b = $('#cz-shore'); if (b) b.onclick = retryShore;
@@ -5526,20 +5635,22 @@ function initCarousel(tripId, cid) {
   const tools = () => {
     const el = $('#cz-tools'), s = cur(); if (!el) return; bar();
     if (!s) { el.innerHTML = '<p class="hint" style="text-align:center">No slides yet. Tap + to add one.</p>'; return; }
-    const S = sc(), look = lookOf(s), pic = look !== 'none', mapish = s.k === 'cover' || s.k === 'map', hd = s.k === 'hours' ? hoursDays(S) : [], NAMES = { full: 'Full', faded: 'Faded', none: 'None' };
+    const S = sc(), look = lookOf(s), pic = look !== 'none', mapish = s.k === 'cover' || s.k === 'map', hd = s.k === 'hours' ? hoursDays(S) : [], hb = s.k === 'habit' ? habits(t, S) : [], NAMES = { full: 'Full', faded: 'Faded', none: 'None' };
     el.innerHTML = `<p class="hint cz-note" id="cz-note"></p>
       <div class="cz-row"><label>Photo</label><div class="seg" id="cz-look">${LOOKS[s.k].map(k => `<button data-v="${k}" class="${look === k ? 'on' : ''}">${NAMES[k]}</button>`).join('')}</div></div>
       <div class="cz-btns"><button class="btn ghost small" id="cz-pick">Change photo</button>${pic && photoOf(c, s) ? '<button class="btn ghost small" id="cz-mphoto">Move photo</button>' : ''}
         ${mapish && S.areas.length ? '<button class="btn ghost small" id="cz-mmap">Move map</button>' : ''}
-        ${s.k !== 'words' && S.places.length && s.k !== 'days' ? '<button class="btn ghost small" id="cz-places">Places</button>' : ''}${/cover|map|days/.test(s.k) && S.paths.length ? '<button class="btn ghost small" id="cz-paths">Paths</button>' : ''}</div>
+        ${/cover|map|hours/.test(s.k) && S.places.length ? '<button class="btn ghost small" id="cz-places">Places</button>' : ''}${/cover|map|days/.test(s.k) && S.paths.length ? '<button class="btn ghost small" id="cz-paths">Paths</button>' : ''}</div>
       ${mapish && S.areas.length > 1 ? `<div class="cz-row"><label for="cz-area">Where</label><select id="cz-area">${S.areas.map((a, i) => `<option value="${i}" ${(s.area || 0) === i ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>` : ''}
       ${hd.length > 1 ? `<div class="cz-row"><label for="cz-day">Day</label><select id="cz-day">${hd.map(d => `<option value="${d}" ${(hd.includes(s.day) ? s.day : hd.slice().sort((a, b) => dayHours(S, b).length - dayHours(S, a).length)[0]) === d ? 'selected' : ''}>${esc(fmtDay(d))}</option>`).join('')}</select></div>` : ''}
+      ${hb.length ? `<div class="cz-row"><label for="cz-habit">Place</label><select id="cz-habit">${hb.map(h => `<option value="${esc(h.p.key)}" ${(habitOf(t, S, s) || {}).p === h.p ? 'selected' : ''}>${esc(placeName(c, h.p))}, ${h.n} days</option>`).join('')}</select></div><p class="hint cz-note">Tap a day to choose its visits, or to say why you missed it.</p>` : ''}
       <div class="cz-btns"><button class="linkbtn" id="cz-left" ${at ? '' : 'disabled'}>← Earlier</button><button class="linkbtn" id="cz-right" ${at < c.slides.length - 1 ? '' : 'disabled'}>Later →</button><button class="linkbtn danger" id="cz-rm">Remove slide</button></div>`;
     const on = (q, fn) => { const b = $(q, el); if (b) b.onclick = fn; };
     $$('#cz-look button', el).forEach(b => b.onclick = () => change(() => { s.look = b.dataset.v; setMode(''); }));
     on('#cz-pick', pickPhoto); on('#cz-mphoto', () => { if (!czPhoto(photoOf(c, s))) return toast(photoOf(c, s) ? 'The photo is still loading' : 'Pick a photo first'); setMode('photo'); canvas.scrollIntoView({ block: 'center', behavior: 'smooth' }); });
     on('#cz-mmap', () => { setMode('map'); canvas.scrollIntoView({ block: 'center', behavior: 'smooth' }); }); on('#cz-places', openPlaces); on('#cz-paths', openPaths);
     const ar = $('#cz-area', el); if (ar) ar.onchange = () => change(() => { s.area = +ar.value; delete s.view; }); const dy = $('#cz-day', el); if (dy) dy.onchange = () => change(() => { s.day = dy.value; });
+    const hp = $('#cz-habit', el); if (hp) hp.onchange = () => change(() => { s.place = hp.value; s.txt = {}; delete s.vis; });
     const swap = n => change(() => { const [x] = c.slides.splice(at, 1); at += n; c.slides.splice(at, 0, x); }); on('#cz-left', () => swap(-1)); on('#cz-right', () => swap(1));
     on('#cz-rm', () => change(() => { c.slides.splice(at, 1); at = Math.max(0, Math.min(at, c.slides.length - 1)); }));
     note();
@@ -5558,6 +5669,11 @@ function initCarousel(tripId, cid) {
       const D = $('#ct-def', sh); if (D) D.onclick = () => { closeSheet(); change(() => { delete s.txt[k]; }); };
     });
   };
+  const editMiss = d => { const s = cur(), h = habitOf(t, sc(), s), vs = h.all.filter(x => x.day === d), on = x => h.v.some(q => visitKey(q) === visitKey(x)), clock = m => fmtTime(`${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
+    openSheet(`<h3>${esc(fmtDay(d))}</h3>${vs.map((x, i) => `<label class="check"><input type="checkbox" data-v="${i}" ${on(x) ? 'checked' : ''}><span>${clock(x.a)} to ${clock(x.b)}<small>${fmtMins(x.b - x.a)}${x.tl ? ' · from Google Timeline' : ''}</small></span></label>`).join('')}
+      <div class="field" style="margin-top:14px"><label for="cm-t">${vs.length ? 'If you weren’t there, what happened instead?' : 'What happened instead?'}</label><input id="cm-t" maxlength="60" autocomplete="off" value="${esc((s.notes || {})[d] || '')}" placeholder="a snowstorm"></div><button class="btn" id="cm-go">Done</button>`, sh => {
+      if (!vs.length) setTimeout(() => $('#cm-t', sh).focus(), 280);
+      $('#cm-go', sh).onclick = () => { closeSheet(); change(() => { const v = $('#cm-t', sh).value.trim(); s.notes = { ...(s.notes || {}) }; if (v) s.notes[d] = v; else delete s.notes[d]; $$('[data-v]', sh).forEach(b => { const x = vs[+b.dataset.v]; if (b.checked !== on(x)) s.vis = { ...(s.vis || {}), [visitKey(x)]: b.checked }; }); }); }; }); };
   const editPlace = (key, then) => {
     const p = sc().places.find(x => x.key === key); if (!p) return; const shown = placeShown(c, p), onMap = cur().k === 'map';
     openSheet(`<h3>${esc(shortPlace(p.title))}</h3><div class="field"><label for="cp-n">Name on the slides</label><input id="cp-n" maxlength="50" autocomplete="off" value="${esc(placeName(c, p))}"></div>
@@ -5573,10 +5689,11 @@ function initCarousel(tripId, cid) {
   const openPlaces = () => { const S = sc(), sh = openSheet(`<h3>Places</h3><p class="hint">Tick the ones to show. Tap a name to change it.</p>${S.places.slice().sort((a, b) => placeShown(c, b) - placeShown(c, a)).map(p => `<div class="cz-tick"><input type="checkbox" data-p="${esc(p.key)}" ${placeShown(c, p) ? 'checked' : ''} aria-label="Show ${esc(p.title)}"><button data-e="${esc(p.key)}"><b>${esc(placeName(c, p) || p.title)}</b><small>${[p.best ? '★ unforgettable' : p.love ? '♥ loved' : '', p.n > 1 ? p.n + ' days' : '', p.city].filter(Boolean).map(esc).join(' · ')}</small></button></div>`).join('')}`, () => {});
     $$('[data-p]', sh).forEach(b => b.onchange = () => change(() => showPlace(S.places.find(p => p.key === b.dataset.p), b.checked))); $$('[data-e]', sh).forEach(b => b.onclick = () => editPlace(b.dataset.e, openPlaces)); };
   const srcWord = p => p.guess ? 'drawn between your stops' : p.tl ? 'from Google Timeline' : 'recorded';
-  const openPaths = () => { const S = sc(), days = S.days.filter(d => S.paths.some(p => p.day === d)), sh = openSheet(`<h3>Paths</h3><p class="hint">Untick a day to take its paths off every slide.${(c.soft || []).length ? ' <button class="linkbtn" id="pt-soft">Undo the rounding</button>' : ''}</p>${days.map(d => { const ps = S.paths.filter(p => p.day === d); return `<label class="check"><input type="checkbox" data-d="${d}" ${ps.some(p => pathShown(c, p)) ? 'checked' : ''}><span>${esc(fmtDay(d))}<small>${ps.length} path${ps.length === 1 ? '' : 's'} · ${esc([...new Set(ps.map(srcWord))].join(', '))}</small></span></label>`; }).join('')}`, () => {});
-    $$('[data-d]', sh).forEach(b => b.onchange = () => change(() => S.paths.filter(p => p.day === b.dataset.d).forEach(p => { if (b.checked) delete c.hide[p.id]; else c.hide[p.id] = 1; }))); const u = $('#pt-soft', sh); if (u) u.onclick = () => { closeSheet(); change(() => { c.soft = []; }); }; };
+  const openPaths = () => { const S = sc(), days = S.days.filter(d => S.paths.some(p => p.day === d)), sh = openSheet(`<h3>Paths</h3><p class="hint">Untick a day to take its paths off every slide.${(c.soft || []).length || (c.cut || []).length ? ' <button class="linkbtn" id="pt-soft">Put back what I rounded and erased</button>' : ''}</p>${days.map(d => { const ps = S.paths.filter(p => p.day === d); return `<label class="check"><input type="checkbox" data-d="${d}" ${ps.some(p => pathShown(c, p)) ? 'checked' : ''}><span>${esc(fmtDay(d))}<small>${ps.length} path${ps.length === 1 ? '' : 's'} · ${esc([...new Set(ps.map(srcWord))].join(', '))}</small></span></label>`; }).join('')}`, () => {});
+    $$('[data-d]', sh).forEach(b => b.onchange = () => change(() => S.paths.filter(p => p.day === b.dataset.d).forEach(p => { if (b.checked) delete c.hide[p.id]; else c.hide[p.id] = 1; }))); const u = $('#pt-soft', sh); if (u) u.onclick = () => { closeSheet(); change(() => { c.soft = []; c.cut = []; }); }; };
   const editPath = (id, ll) => { const p = sc().paths.find(x => x.id === id); if (!p) return;
-    openSheet(`<h3>${esc(fmtDay(p.day))}</h3><p class="hint">${esc(cap(srcWord(p)))} · about ${czKm(p.m, c.unit, true)}</p><button class="btn" id="cq-soft">Round off this bend</button><p class="hint" style="margin:8px 2px 14px">Smooths every path near where you tapped. Do it again for more.</p><button class="btn ghost" id="cq-hide">Take this path off the slides</button>`, sh => {
+    openSheet(`<h3>${esc(fmtDay(p.day))}</h3><p class="hint">${esc(cap(srcWord(p)))} · about ${czKm(p.m, c.unit, true)}</p><button class="btn" id="cq-soft">Round off this bend</button><p class="hint" style="margin:8px 2px 14px">Smooths every path near where you tapped. Do it again for more.</p><button class="btn ghost" id="cq-cut">Erase this stretch</button><p class="hint" style="margin:8px 2px 14px">Rubs out the line where you tapped, for GPS that wandered off. Tap further along to rub out more.</p><button class="btn ghost" id="cq-hide">Take the whole path off the slides</button>`, sh => {
+      $('#cq-cut', sh).onclick = () => { closeSheet(); change(() => { (c.cut ||= []).push({ id, lat: +ll.lat.toFixed(5), lng: +ll.lng.toFixed(5), r: Math.round(Math.max(60, (slideView(sc(), cur()) || { mpp: 4 }).mpp * 70)) }); }); };
       $('#cq-soft', sh).onclick = () => { closeSheet(); change(() => { const R = Math.max(250, Math.min(3000, (slideView(sc(), cur()) || { mpp: 4 }).mpp * 170)), o = (c.soft ||= []).find(x => meters(x, ll) < x.r * .6); if (o) { o.sigma = Math.min(o.sigma * 1.5, 900); o.r = Math.min(o.r * 1.2, 6000); } else c.soft.push({ lat: +ll.lat.toFixed(5), lng: +ll.lng.toFixed(5), r: Math.round(R), sigma: Math.round(R * .22) }); }); };
       $('#cq-hide', sh).onclick = () => { closeSheet(); change(() => { c.hide[id] = 1; }); };
     }); };
@@ -5598,7 +5715,7 @@ function initCarousel(tripId, cid) {
   const tap = (x, y) => {
     const s = cur(); if (!s) return addSlide();
     const pad = h => h.type === 'text' ? 14 : 20, boxes = hits.filter(h => h.type !== 'path' && x > h.x - pad(h) && x < h.x + h.w + pad(h) && y > h.y - pad(h) && y < h.y + h.h + pad(h)).sort((a, b) => a.w * a.h - b.w * b.h);
-    if (boxes[0]) return boxes[0].type === 'text' ? editText(boxes[0].k) : editPlace(boxes[0].key);
+    if (boxes[0]) return boxes[0].type === 'text' ? editText(boxes[0].k) : boxes[0].type === 'miss' ? editMiss(boxes.filter(b => b.type === 'miss').sort((a, b) => Math.abs(a.y + a.h / 2 - y) - Math.abs(b.y + b.h / 2 - y))[0].day) : editPlace(boxes[0].key);
     const p = hits.filter(h => h.type === 'path' && (!h.clip || (x > h.clip.x && x < h.clip.x + h.clip.w && y > h.clip.y && y < h.clip.y + h.clip.h))).map(h => ({ h, ...near(h.r, x, y) })).sort((a, b) => a.d - b.d)[0];
     if (p && p.d < (s.k === 'days' ? 40 : 26)) return editPath(p.h.id, p.h.P.inv(p.x, p.y));
     if (s.k === 'words' && lookOf(s) !== 'full') return editText('title');
