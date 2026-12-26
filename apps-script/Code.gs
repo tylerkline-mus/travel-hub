@@ -56,9 +56,10 @@ const REVIEW_ACTIONS = {
   suggest: function (p, sh) { return reviewSuggest(p, sh); },
 };
 
-// What a phone key may do (a Shares row with chapter_id 'phone', used by the "Reel to Hub" shortcut): hand in text, nothing else.
+// What a phone key may do (a Shares row with chapter_id 'phone', used by the "Reel to Hub" and "Map to Hub" shortcuts): hand in a screenshot's words or a Google Maps place, nothing else.
 const PHONE_ACTIONS = {
   drop: function (p, sh) { return phoneDrop(p, sh); },
+  place: function (p, sh) { return phonePlace(p, sh); },
 };
 
 // What a Google lookup is allowed to fill in on an existing item
@@ -1117,6 +1118,20 @@ function phoneDrop(p, sh) {
   });
 }
 
+/** A place shared from Google Maps by the "Map to Hub" shortcut. It goes straight to the Inbox of the current or next trip,
+    the same way as a link from a review link. Returns the sentence the notification shows. */
+function phonePlace(p, sh) {
+  const text = String(p.text || '').trim().slice(0, 2000);
+  const url = (text.match(/https?:\/\/[^\s<>"]+/) || [])[0];
+  if (!url || !isMapsUrl(url)) throw new Error('That wasn’t a Google Maps link, so nothing was sent. In Google Maps, open a place, then tap Share.');
+  const r = resolveText(text);
+  if (!r.place_id && (r.title === 'Saved place' || r.lat == null)) throw new Error('Couldn’t tell which place that is, so nothing was sent. Open one place in Google Maps (not a list), then tap Share.');
+  const id = newId('ib');
+  const row = reviewSuggest({ id: id, text: text }, Object.assign({}, sh, { trip_id: currentOrNextTripId() }), r);
+  if (row.id !== id) return 'You already sent ' + (row.title || 'that one') + '.';
+  return row.status === 'boost' ? row.title + ' is already saved. Added your +1.' : 'Sent ' + row.title + ' to Travel Hub.';
+}
+
 const isStayItem = function (i) { return i.kind === 'fixed' && /^(stay|hotel|lodging|airbnb|hostel)$/i.test(i.category || ''); };
 const foldText = function (s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); };
 
@@ -1215,7 +1230,7 @@ function reviewReact(p, sh) {
 }
 
 /** A link or an idea from a review link. A place you already have counts as a boost; everything else waits in your inbox. */
-function reviewSuggest(p, sh) {
+function reviewSuggest(p, sh, got) {   // got = the Maps link already looked up
   const text = String(p.text || '').trim().slice(0, 2000);
   if (!text) throw new Error('Nothing to send');
   const id = /^ib_[a-z0-9]{6,20}$/.test(String(p.id || '')) ? String(p.id) : newId('ib');
@@ -1239,7 +1254,7 @@ function reviewSuggest(p, sh) {
   }
 
   if (isMapsUrl(url)) {
-    const r = resolveText(text);
+    const r = got || resolveText(text);
     ['title', 'category', 'city', 'address', 'lat', 'lng', 'place_id', 'maps_url', 'website', 'types', 'hours']
       .forEach(function (k) { if (r[k] != null) row[k] = r[k]; });
     row.kind = 'place';

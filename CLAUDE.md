@@ -277,7 +277,8 @@ Sample mode runs fully offline. Test with Playwright at 390×844 @2x: route `cdn
 ## Reels to places (Dec 2026)
 
 - Why: Susanna DMs Tyler reels of places. Instagram refuses automated reading of reel pages, and its DM API needs a Meta app and maybe a review, so they send **screenshots**: the "Reel to Hub" shortcut (SETUP §7d) runs Extract Text from Image on the phone and POSTs `{action:'drop', reviewKey, format:'text', text}`. Only the words are sent, never the picture.
-- **Phone keys** are Shares rows with `chapter_id: 'phone'` and no trip, made in Settings (`phoneKeys`; who `Me` = Tyler, shown without a badge). In `handle` a phone key reaches only `PHONE_ACTIONS` (`drop`), and a review link never reaches `drop`.
+- **Phone keys** are Shares rows with `chapter_id: 'phone'` and no trip, made in Settings (`phoneKeys`; who `Me` = Tyler, shown without a badge). In `handle` a phone key reaches only `PHONE_ACTIONS` (`drop`, `place`), and a review link never reaches them.
+- **Map to Hub** (Dec 26 2026, SETUP §7d-2): `place` takes a Google Maps link from Susanna's share sheet; `phonePlace` looks it up and hands it to `reviewSuggest` with the current or next trip, so it's an ordinary Inbox `new` / `boost` row, with no wait for Claude. Lists and non-Maps links are refused with a sentence. Needs a redeploy.
 - `phoneDrop` adds an Inbox row `kind: 'shot'`, `status: 'reading'`, on the current or next trip. A scheduled task (its prompt holds the steps and the Sheet ID) reads them and appends one Inbox row per place (`kind: 'place'`, `status: 'new'`, same `share_id`), or `boost` + `item_id` when it's already saved, then marks the shot `read`. Unclear ones come back as `kind: 'link'` rows titled "Couldn't tell: …".
 - App: `inboxBlock` shows how many are waiting (also in Someday); kept ones keep a "From Susanna" badge via the Inbox row; `fromInbox` places get one Google lookup after sync for hours and types.
 

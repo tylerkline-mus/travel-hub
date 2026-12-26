@@ -8367,8 +8367,8 @@ function openSettings() {
       ${cfg.demo ? `<button class="btn" id="st-exit">Connect my Sheet</button>` :
         `<button class="btn ghost" id="st-sync">Sync now</button><button class="btn" id="st-save">Save</button>`}
     </div>
-    <div class="section-title" style="margin-top:22px">Reels to places</div>
-    <p class="hint" style="margin-top:-2px">Each phone gets its own key for the Reel to Hub shortcut. A key can only send screenshots in; it can’t see or change anything. Use the name Me for your own phone.</p>
+    <div class="section-title" style="margin-top:22px">Send from a phone</div>
+    <p class="hint" style="margin-top:-2px">Each phone gets its own key for the Reel to Hub and Map to Hub shortcuts. A key can only send screenshots and places in; it can’t see or change anything. Use the name Me for your own phone.</p>
     ${phoneKeys().map(x => `<div class="share-row"><div class="who">${esc(x.who === 'Me' ? 'My phone' : x.who + '’s phone')}</div>
       <button class="btn small" data-pk-copy="${esc(x.id)}">Copy key</button>
       <button class="linkbtn danger" data-pk-off="${esc(x.id)}">Turn off</button></div>`).join('')}

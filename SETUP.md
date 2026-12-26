@@ -197,7 +197,7 @@ Google has no way to send Timeline by itself, so this stays a few taps, about on
 
 See a place in an Instagram reel? Screenshot it, share the screenshot, done. The phone reads the words off the picture and sends only those words to your Sheet. Claude works out the places at its next scheduled check, and they wait in **Saved** for Keep or ✕.
 
-**First:** the script has to be up to date (§3, *Updating the script later*). Then in the app, **Settings → Reels to places**, make a key called **Me** and tap **Copy key**. A key can only send screenshots in. It can't see or change anything.
+**First:** the script has to be up to date (§3, *Updating the script later*). Then in the app, **Settings → Send from a phone**, make a key called **Me** and tap **Copy key**. A key can only send screenshots and places in. It can't see or change anything.
 
 **Make the shortcut once.** In **Shortcuts**, tap **+** and name it **Reel to Hub**. Then:
 
@@ -221,6 +221,33 @@ Good to know:
 - Open the caption (tap **more**) before the screenshot, or pause where the name is on screen.
 - Long list? Take two screenshots, select both, and share them together.
 - A place that's only spoken won't come through. Add that one by hand.
+
+---
+
+## 7d-2. Places from Google Maps on someone else's phone: "Map to Hub"
+
+For Susanna, or anyone with a key from §7d. They share a place from Google Maps and it lands in your **Saved** inbox right away, on the trip you're on or your next one. If you already saved it, it gets their +1. (On your own phone, use **Send to Trip**, §6. Never send that one to anyone: it holds your passphrase.)
+
+**First:** update the script (§3, *Updating the script later*).
+
+**Make the shortcut once, on your phone.** In **Shortcuts**, tap **+** and name it **Map to Hub**. Then:
+
+1. Tap **ⓘ** → turn on **Show in Share Sheet**. Leave all input types on.
+2. Add **Get Text from Input**, with **Shortcut Input** as its input.
+3. Add **Get Contents of URL**: your Web app URL only (ending in `/exec`). Tap **›** → **Method** POST, **Request Body** JSON, four Text fields:
+
+   | Key | Value |
+   |---|---|
+   | `action` | `place` |
+   | `reviewKey` | their key (**Settings → Send from a phone → Copy key**) |
+   | `format` | `text` |
+   | `text` | **Text** (from step 2) |
+
+4. Add **Show Notification** with **Contents of URL**. It says e.g. *Sent Fuwari to Travel Hub.*
+
+Long-press it → **Share** → **Copy iCloud Link**, and send them the link. They tap **Add Shortcut**. Then, in Google Maps: open a place → **Share** → **Map to Hub** (it may be under **More**).
+
+If it says *Not available from a phone key*, the script hasn't been updated yet.
 
 ---
 
